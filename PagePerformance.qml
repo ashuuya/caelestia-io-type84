@@ -37,9 +37,9 @@ PageScroll {
     function write(patch, control, previous): void {
         DaemonClient.request("game.set", patch, result => {
             if (!result && control) {
-                if (control.checked !== undefined)
-                    control.checked = previous;
-                else
+                if (control.shown !== undefined)
+                    control.shown = previous;
+                else if (control.value !== undefined)
                     control.value = previous;
             }
         });
@@ -60,10 +60,7 @@ PageScroll {
 
             checked: root.game.gameMode === true
             enabled: root.live
-            onToggled: {
-                const previous = !checked;
-                root.write({ gameMode: checked }, gameSwitch, previous);
-            }
+            onToggled: value => root.write({ gameMode: value }, gameSwitch, !value)
         }
     }
 
@@ -76,10 +73,7 @@ PageScroll {
 
             checked: root.game.fnSwitch === true
             enabled: root.live
-            onToggled: {
-                const previous = !checked;
-                root.write({ fnSwitch: checked }, fnSwitch, previous);
-            }
+            onToggled: value => root.write({ fnSwitch: value }, fnSwitch, !value)
         }
     }
 
@@ -87,18 +81,19 @@ PageScroll {
         label: I18n.t("perf.reportRate")
         description: I18n.t("perf.reportRate.desc")
 
-        CsComboBox {
-            id: rateBox
+        CsSlider {
+            id: rateSlider
 
-            options: root.reportOptions
-            value: String(root.game.reportRateCode ?? "")
+            implicitWidth: Tokens.font.body.medium.pointSize * 14
+            stops: Keymap.reportRates
+            integerStops: true
+            value: root.game.reportRateHz ?? 0
+            valueText: `${Math.round(rateSlider.shownValue)} Hz`
             enabled: root.live
-            onSelected: value => {
-                const previous = String(root.game.reportRateCode ?? "");
-                DaemonClient.request("game.set", { reportRateCode: Number(value) }, result => {
-                    if (!result)
-                        rateBox.value = previous;
-                });
+            onMoved: value => {
+                const code = Keymap.reportRates.indexOf(Math.round(value));
+                if (code >= 0)
+                    DaemonClient.request("game.set", { reportRateCode: code }, result => {});
             }
         }
     }
@@ -152,10 +147,7 @@ PageScroll {
 
             checked: root.game.autoCalibration === true
             enabled: root.live
-            onToggled: {
-                const previous = !checked;
-                root.write({ autoCalibration: checked }, autoSwitch, previous);
-            }
+            onToggled: value => root.write({ autoCalibration: value }, autoSwitch, !value)
         }
     }
 
@@ -168,10 +160,7 @@ PageScroll {
 
             checked: root.game.singleKeyWakeup === true
             enabled: root.live
-            onToggled: {
-                const previous = !checked;
-                root.write({ singleKeyWakeup: checked }, wakeSwitch, previous);
-            }
+            onToggled: value => root.write({ singleKeyWakeup: value }, wakeSwitch, !value)
         }
     }
 

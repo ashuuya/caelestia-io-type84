@@ -6,6 +6,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Caelestia.Blobs
 import Caelestia.Config
 import "i18n"
 
@@ -20,6 +21,7 @@ FloatingWindow {
     // fifth of the window, while the deck and settings share one reading width.
     readonly property int railWidth: Math.min(Tokens.sizes.nexus.maxNavWidth, Math.round(win.width / 3))
     readonly property int contentMax: Math.round(Tokens.sizes.nexus.maxContentWidth * 8 / 5)
+    readonly property color blobColour: Colours.layer(Colours.colours.surfaceContainerLow, 1)
 
     readonly property var navItems: {
         I18n.language;
@@ -34,7 +36,7 @@ FloatingWindow {
 
     signal quitRequested()
 
-    title: "IO Type 84"
+    title: "IO"
     Config.screen: win.screen ? win.screen.name : ""
     Tokens.screen: win.screen ? win.screen.name : ""
     implicitWidth: Math.round(implicitHeight * Tokens.sizes.nexus.ratio)
@@ -96,115 +98,142 @@ FloatingWindow {
         onActivated: win.quitRequested()
     }
 
-    RowLayout {
+    BlobGroup {
+        id: blobGroup
+
+        smoothing: Tokens.rounding.medium
+        color: win.blobColour
+    }
+
+    BlobInvertedRect {
         anchors.fill: parent
+        group: blobGroup
+        radius: Tokens.rounding.large
+        borderLeft: win.railWidth + Tokens.padding.large * 2
+        borderRight: Tokens.padding.medium
+        borderTop: Tokens.padding.medium
+        borderBottom: Tokens.padding.medium
+    }
+
+    NavRail {
+        id: navRail
+
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.margins: Tokens.padding.large
+        width: win.railWidth
+        current: AppSettings.page
+        items: win.navItems
+        onSelected: id => AppSettings.page = id
+    }
+
+    BlobRect {
+        id: closeBlob
+
+        anchors.right: parent.right
+        anchors.top: parent.top
+        group: blobGroup
+        radius: Tokens.rounding.medium
+        implicitWidth: closeButton.implicitWidth + Tokens.padding.extraSmall * 2
+        implicitHeight: closeButton.implicitHeight + Tokens.padding.extraSmall
+    }
+
+    CsButton {
+        id: closeButton
+
+        anchors.centerIn: closeBlob
+        icon: "close"
+        flat: true
+        onClicked: win.hideWindow()
+    }
+
+    ColumnLayout {
+        anchors.left: navRail.right
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.leftMargin: Tokens.padding.extraLarge
+        anchors.rightMargin: Tokens.padding.extraLarge
+        anchors.topMargin: Tokens.padding.extraLarge
+        anchors.bottomMargin: Tokens.padding.extraLarge
         spacing: Tokens.spacing.medium
 
-        Rectangle {
-            id: navPanel
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.maximumWidth: win.contentMax
+            Layout.alignment: Qt.AlignHCenter
+            Layout.rightMargin: closeBlob.implicitWidth + Tokens.padding.small
+            spacing: Tokens.spacing.medium
 
-            Layout.fillHeight: true
-            Layout.preferredWidth: win.railWidth
-            Layout.margins: Tokens.padding.large
-            radius: Tokens.rounding.large
-            color: Colours.layer(Colours.colours.surfaceContainerLow, 1)
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
 
-            NavRail {
-                anchors.fill: parent
-                anchors.margins: Tokens.padding.small
-                current: AppSettings.page
-                items: win.navItems
-                onSelected: id => AppSettings.page = id
+                Text {
+                    Layout.fillWidth: true
+                    text: I18n.t("nav." + AppSettings.page)
+                    color: Colours.colours.onSurface
+                    font: Tokens.font.title.large
+                    elide: Text.ElideRight
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: I18n.t("nav." + AppSettings.page + ".desc")
+                    color: Colours.colours.onSurfaceVariant
+                    font: Tokens.font.body.small
+                    elide: Text.ElideRight
+                }
+            }
+
+            Rectangle {
+                implicitWidth: pill.implicitWidth + Tokens.padding.medium * 2
+                implicitHeight: pill.implicitHeight + Tokens.padding.small * 2
+                radius: Tokens.rounding.full
+                color: Colours.layer(Colours.colours.surfaceContainerHigh, 1)
+
+                RowLayout {
+                    id: pill
+
+                    anchors.centerIn: parent
+                    spacing: Tokens.spacing.extraSmall
+
+                    Rectangle {
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitWidth: Tokens.padding.extraSmall
+                        implicitHeight: implicitWidth
+                        radius: Tokens.rounding.full
+                        color: win.live ? win.sleeping ? Colours.colours.outline : Colours.colours.primary : Colours.colours.error
+                    }
+
+                    Text {
+                        Layout.alignment: Qt.AlignVCenter
+                        text: win.statusText()
+                        color: Colours.colours.onSurfaceVariant
+                        font: Tokens.font.label.medium
+                    }
+                }
             }
         }
 
-        ColumnLayout {
+        KeyDeck {
+            Layout.fillWidth: true
+            Layout.maximumWidth: win.contentMax
+            Layout.alignment: Qt.AlignHCenter
+            selectedSlots: AppSettings.selection
+            calibrationStatus: DaemonClient.calibration.active ? (DaemonClient.calibration.statuses || ({})) : ({})
+            onActivationRequested: (slot, additive) => win.selectSlot(slot, additive)
+        }
+
+        Loader {
+            id: pageLoader
+
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.margins: Tokens.padding.extraLarge
-            spacing: Tokens.spacing.medium
+            clip: true
 
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.maximumWidth: win.contentMax
-                Layout.alignment: Qt.AlignHCenter
-                spacing: Tokens.spacing.medium
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 0
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: I18n.t("nav." + AppSettings.page)
-                        color: Colours.colours.onSurface
-                        font: Tokens.font.title.large
-                        elide: Text.ElideRight
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: I18n.t("nav." + AppSettings.page + ".desc")
-                        color: Colours.colours.onSurfaceVariant
-                        font: Tokens.font.body.small
-                        elide: Text.ElideRight
-                    }
-                }
-
-                Rectangle {
-                    implicitWidth: pill.implicitWidth + Tokens.padding.medium * 2
-                    implicitHeight: pill.implicitHeight + Tokens.padding.small * 2
-                    radius: Tokens.rounding.full
-                    color: Colours.layer(Colours.colours.surfaceContainerHigh, 1)
-
-                    RowLayout {
-                        id: pill
-
-                        anchors.centerIn: parent
-                        spacing: Tokens.spacing.extraSmall
-
-                        Rectangle {
-                            Layout.alignment: Qt.AlignVCenter
-                            implicitWidth: Tokens.padding.extraSmall
-                            implicitHeight: implicitWidth
-                            radius: Tokens.rounding.full
-                            color: win.live ? win.sleeping ? Colours.colours.outline : Colours.colours.primary : Colours.colours.error
-                        }
-
-                        Text {
-                            Layout.alignment: Qt.AlignVCenter
-                            text: win.statusText()
-                            color: Colours.colours.onSurfaceVariant
-                            font: Tokens.font.label.medium
-                        }
-                    }
-                }
-
-                CsButton {
-                    icon: "close"
-                    flat: true
-                    onClicked: win.hideWindow()
-                }
-            }
-
-            KeyDeck {
-                Layout.fillWidth: true
-                Layout.maximumWidth: win.contentMax
-                Layout.alignment: Qt.AlignHCenter
-                selectedSlots: AppSettings.selection
-                calibrationStatus: DaemonClient.calibration.active ? (DaemonClient.calibration.statuses || ({})) : ({})
-                onActivationRequested: (slot, additive) => win.selectSlot(slot, additive)
-            }
-
-            Loader {
-                id: pageLoader
-
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-
-                sourceComponent: AppSettings.page === "keys" ? keysPage : AppSettings.page === "lighting" ? lightingPage : AppSettings.page === "advanced" ? advancedPage : AppSettings.page === "macros" ? macrosPage : AppSettings.page === "settings" ? settingsPage : performancePage
-            }
+            sourceComponent: AppSettings.page === "keys" ? keysPage : AppSettings.page === "lighting" ? lightingPage : AppSettings.page === "advanced" ? advancedPage : AppSettings.page === "macros" ? macrosPage : AppSettings.page === "settings" ? settingsPage : performancePage
         }
     }
 

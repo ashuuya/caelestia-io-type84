@@ -9,6 +9,7 @@ import QtQuick.Layouts
 import Caelestia.Config
 import "i18n"
 import "js/keymap.js" as Keymap
+import "js/assign.js" as Assign
 
 PageScroll {
     id: root
@@ -18,34 +19,31 @@ PageScroll {
     property var bindings: []
     property var macros: []
     property bool loading: false
+    property int keyHid: 4
+    property int modMask: 0
+    property string mediaValue: ""
+    property string mouseValue: ""
+    property string funcValue: ""
+    property string macroValue: ""
 
     readonly property var first: root.selection.length === 1 ? Keymap.bySlot[root.selection[0]] : null
     readonly property var binding: root.first && root.bindings[root.first.slot] ? root.bindings[root.first.slot] : null
     readonly property string dash: I18n.t("common.notAvailable")
 
-    readonly property var targetOptions: {
+    readonly property var hidOptions: {
         I18n.language;
-        const options = [{ value: "default", text: I18n.t("keys.binding.default") }];
+        return Assign.hidOptions(I18n.language);
+    }
+    readonly property var consumerOptions: Assign.consumerOptions(I18n.language)
+    readonly property var mouseOptions: Assign.mouseOptions(I18n.language)
+    readonly property var funcOptions: Assign.funcOptions(I18n.language)
+    readonly property var macroOptions: {
+        const options = [];
         for (const macro of root.macros) {
             if (macro.steps && macro.steps.length > 0)
-                options.push({ value: `macro:${macro.id}`, text: I18n.t("keys.binding.macro").arg(macro.id + 1) });
+                options.push({ value: String(macro.id), text: I18n.t("keys.binding.macro").arg(macro.id + 1) });
         }
-        for (const key of Keymap.all)
-            options.push({ value: `key:${key.hid}`, text: key.label });
         return options;
-    }
-
-    readonly property string currentTarget: {
-        const b = root.binding;
-        if (!b || (b[0] === 0 && b[1] === 0 && b[2] === 0 && b[3] === 0))
-            return "default";
-        if (b[0] === 2 && b[1] === 0) {
-            const key = Keymap.all.find(item => item.hid === b[2]);
-            return key ? `key:${b[2]}` : "";
-        }
-        if (b[0] === 6)
-            return `macro:${b[1]}`;
-        return "";
     }
 
     function pageName(code): string {
@@ -77,13 +75,35 @@ PageScroll {
             return root.dash;
         if (binding[0] === 0 && binding[1] === 0 && binding[2] === 0 && binding[3] === 0)
             return I18n.t("keys.binding.default");
-        if (binding[0] === 2 && binding[1] === 0) {
-            const key = Keymap.all.find(item => item.hid === binding[2]);
-            return key ? I18n.t("keys.binding.key", key.label) : `HID ${binding[2]}`;
+        if (binding[0] === 2) {
+            const key = Assign.hidNames[binding[2]] || `HID ${binding[2]}`;
+            const mods = Assign.modifierBits.filter(bit => binding[1] & bit.mask).map(bit => bit.label);
+            return mods.length > 0 ? `${mods.join(" + ")} + ${key}` : key;
         }
         if (binding[0] === 6)
             return I18n.t("keys.binding.macro").arg(binding[1] + 1);
         return I18n.t("keys.binding.special");
+    }
+
+    function syncFromBinding(): void {
+        const b = root.binding;
+        if (b && b[0] === 2) {
+            root.keyHid = b[2];
+            root.modMask = b[1];
+        }
+    }
+
+    function toggleMod(mask): void {
+        root.modMask = root.modMask & mask ? root.modMask & ~mask : root.modMask | mask;
+    }
+
+    function applyBinding(value): void {
+        if (!root.first)
+            return;
+        DaemonClient.request("keys.set", { slot: root.first.slot, binding: value, fn: root.fnLayer }, result => {
+            if (result && result.bindings)
+                root.bindings = result.bindings;
+        });
     }
 
     function load(): void {
@@ -100,19 +120,10 @@ PageScroll {
     }
 
     function assign(value): void {
-        if (!root.first)
-            return;
-        let binding = [0, 0, 0, 0];
-        if (value.startsWith("key:"))
-            binding = [2, 0, Number(value.slice(4)), 0];
-        else if (value.startsWith("macro:"))
-            binding = [6, Number(value.slice(6)), 1, 0];
-        DaemonClient.request("keys.set", { slot: root.first.slot, binding: binding, fn: root.fnLayer }, result => {
-            if (result && result.bindings)
-                root.bindings = result.bindings;
-        });
+        root.applyBinding(value);
     }
 
+    onBindingChanged: root.syncFromBinding()
     Component.onCompleted: root.load()
     onFnLayerChanged: root.load()
 
@@ -199,15 +210,164 @@ PageScroll {
     }
 
     SettingRow {
-        label: I18n.t("keys.binding")
-        description: root.loading ? I18n.t("keys.loading") : I18n.t("keys.binding.desc")
+        label: I18n.t("keys.assign.keyboard")
+        description: root.first ? (root.binding ? root.describe(root.binding) : root.dash) : root.selection.length > 1 ? I18n.t("keys.multiple") : I18n.t("keys.assign.keyboard.desc")
 
-        CsComboBox {
-            options: root.targetOptions
-            value: root.first ? root.currentTarget : ""
-            placeholder: root.first ? (root.binding ? root.describe(root.binding) : root.dash) : root.selection.length > 1 ? I18n.t("keys.multiple") : root.dash
-            enabled: root.first !== null && !root.loading && DaemonClient.status.connected === true
-            onSelected: value => root.assign(value)
+        ColumnLayout {
+            Layout.preferredWidth: Tokens.font.body.medium.pointSize * 27
+            spacing: Tokens.spacing.small
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Tokens.spacing.small
+
+                CsComboBox {
+                    Layout.fillWidth: true
+                    options: root.hidOptions
+                    value: String(root.keyHid)
+                    enabled: root.first !== null && !root.loading && DaemonClient.status.connected === true
+                    onSelected: value => root.keyHid = Number(value)
+                }
+
+                CsButton {
+                    text: I18n.t("keys.assign")
+                    primary: true
+                    enabled: root.first !== null && !root.loading && DaemonClient.status.connected === true
+                    onClicked: root.applyBinding(Assign.keyboardBinding(root.keyHid, root.modMask))
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Tokens.spacing.extraSmall
+
+                Repeater {
+                    model: Assign.modifierBits
+
+                    ModChip {
+                        label: modelData.label
+                        active: (root.modMask & modelData.mask) !== 0
+                        onClicked: root.toggleMod(modelData.mask)
+                    }
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                }
+            }
+
+            RowLayout {
+                spacing: Tokens.spacing.small
+
+                CsButton {
+                    text: I18n.t("keys.binding.default")
+                    tonal: true
+                    enabled: root.first !== null && DaemonClient.status.connected === true
+                    onClicked: root.applyBinding([0, 0, 0, 0])
+                }
+
+                CsButton {
+                    text: I18n.t("keys.disable")
+                    tonal: true
+                    enabled: root.first !== null && DaemonClient.status.connected === true
+                    onClicked: root.applyBinding(Assign.keyboardBinding(0, 0))
+                }
+            }
+        }
+    }
+
+    SettingRow {
+        label: I18n.t("keys.assign.media")
+        description: I18n.t("keys.assign.media.desc")
+
+        RowLayout {
+            spacing: Tokens.spacing.small
+
+            CsComboBox {
+                implicitWidth: Tokens.font.body.medium.pointSize * 20
+                options: root.consumerOptions
+                value: root.mediaValue
+                enabled: root.first !== null && DaemonClient.status.connected === true
+                onSelected: value => root.mediaValue = value
+            }
+
+            CsButton {
+                text: I18n.t("keys.assign")
+                enabled: root.first !== null && root.mediaValue !== "" && DaemonClient.status.connected === true
+                onClicked: root.applyBinding(Assign.consumerBinding(Number(root.mediaValue)))
+            }
+        }
+    }
+
+    SettingRow {
+        label: I18n.t("keys.assign.mouse")
+        description: I18n.t("keys.assign.mouse.desc")
+
+        RowLayout {
+            spacing: Tokens.spacing.small
+
+            CsComboBox {
+                implicitWidth: Tokens.font.body.medium.pointSize * 18
+                options: root.mouseOptions
+                value: root.mouseValue
+                enabled: root.first !== null && DaemonClient.status.connected === true
+                onSelected: value => root.mouseValue = value
+            }
+
+            CsButton {
+                text: I18n.t("keys.assign")
+                enabled: root.first !== null && root.mouseValue !== "" && DaemonClient.status.connected === true
+                onClicked: {
+                    const parts = root.mouseValue.split(":");
+                    root.applyBinding(Assign.mouseBinding(Number(parts[0]), Number(parts[1])));
+                }
+            }
+        }
+    }
+
+    SettingRow {
+        label: I18n.t("keys.assign.func")
+        description: I18n.t("keys.assign.func.desc")
+
+        RowLayout {
+            spacing: Tokens.spacing.small
+
+            CsComboBox {
+                implicitWidth: Tokens.font.body.medium.pointSize * 20
+                options: root.funcOptions
+                value: root.funcValue
+                enabled: root.first !== null && DaemonClient.status.connected === true
+                onSelected: value => root.funcValue = value
+            }
+
+            CsButton {
+                text: I18n.t("keys.assign")
+                enabled: root.first !== null && root.funcValue !== "" && DaemonClient.status.connected === true
+                onClicked: root.applyBinding(Assign.funcBinding(Number(root.funcValue)))
+            }
+        }
+    }
+
+    SettingRow {
+        label: I18n.t("keys.assign.macro")
+        description: root.macroOptions.length > 0 ? I18n.t("keys.assign.macro.desc") : I18n.t("keys.assign.macro.empty")
+
+        RowLayout {
+            spacing: Tokens.spacing.small
+
+            CsComboBox {
+                implicitWidth: Tokens.font.body.medium.pointSize * 14
+                options: root.macroOptions
+                value: root.macroValue
+                enabled: root.first !== null && root.macroOptions.length > 0 && DaemonClient.status.connected === true
+                onSelected: value => root.macroValue = value
+            }
+
+            CsButton {
+                text: I18n.t("keys.assign")
+                enabled: root.first !== null && root.macroValue !== "" && DaemonClient.status.connected === true
+                onClicked: root.applyBinding([6, Number(root.macroValue), 1, 0])
+            }
         }
     }
 
@@ -221,7 +381,7 @@ PageScroll {
 
             checked: root.fnLayer
             enabled: DaemonClient.status.connected === true
-            onToggled: AppSettings.fnLayer = checked
+            onToggled: value => AppSettings.fnLayer = value
         }
     }
 
@@ -253,6 +413,36 @@ PageScroll {
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }
+        }
+    }
+
+    component ModChip: Rectangle {
+        id: chip
+
+        property string label: ""
+        property bool active: false
+        signal clicked()
+
+        implicitWidth: chipText.implicitWidth + Tokens.padding.large * 2
+        implicitHeight: Tokens.font.body.medium.pointSize + Tokens.padding.small * 2
+        radius: Tokens.rounding.full
+        color: chip.active ? Colours.colours.secondaryContainer : Colours.layer(Colours.colours.surfaceContainerHigh, 1)
+        border.width: chip.active ? 0 : 1
+        border.color: Colours.colours.outlineVariant
+
+        Text {
+            id: chipText
+
+            anchors.centerIn: parent
+            text: chip.label
+            color: chip.active ? Colours.colours.onSecondaryContainer : Colours.colours.onSurfaceVariant
+            font: Tokens.font.label.medium
+        }
+
+        CsStateLayer {
+            anchors.fill: parent
+            radius: chip.radius
+            onClicked: chip.clicked()
         }
     }
 }

@@ -79,7 +79,7 @@ Rectangle {
                 width: keycap.modelData.width * root.u - root.u * 0.06
                 height: root.keyHeight
 
-                radius: Tokens.rounding.extraSmall
+                radius: Tokens.rounding.small
                 color: keycap.selected ? Colours.colours.primaryContainer : hover.containsMouse ? Colours.layer(Colours.colours.surfaceContainerHigh, 2) : Colours.layer(Colours.colours.surfaceContainerHigh, 1)
                 border.width: keycap.calState === 1 || keycap.calState === 2 ? 2 : 1
                 border.color: keycap.calState === 2 ? Colours.colours.primary : keycap.calState === 1 ? Colours.colours.tertiary : keycap.selected ? Colours.colours.primary : Colours.colours.outlineVariant

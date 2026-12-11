@@ -119,8 +119,8 @@ PageScroll {
             if (result && result.entries)
                 root.rtEntries = result.entries;
             else if (control) {
-                if (control.checked !== undefined)
-                    control.checked = previous;
+                if (control.shown !== undefined)
+                    control.shown = previous;
                 else
                     control.value = previous;
             }
@@ -398,13 +398,10 @@ PageScroll {
 
             checked: root.game.stability !== undefined && root.game.stability !== 0
             enabled: root.live
-            onToggled: {
-                const previous = !checked;
-                DaemonClient.request("game.set", { stability: checked }, result => {
-                    if (!result)
-                        stabilitySwitch.checked = previous;
-                });
-            }
+            onToggled: value => DaemonClient.request("game.set", { stability: value }, result => {
+                if (!result)
+                    stabilitySwitch.shown = !value;
+            })
         }
     }
 
@@ -412,19 +409,14 @@ PageScroll {
         label: I18n.t("adv.keyDelay")
         description: I18n.t("adv.keyDelay.desc")
 
-        CsComboBox {
+        CsScrollField {
             id: delayBox
 
             options: Array.from({ length: 21 }, (_, ms) => ({ value: String(ms), text: `${ms} ${I18n.t("unit.ms")}` }))
             value: String(root.game.keyDelay ?? "")
             enabled: root.live
-            onSelected: value => {
-                const previous = String(root.game.keyDelay ?? "");
-                DaemonClient.request("game.set", { keyDelay: Number(value) }, result => {
-                    if (!result)
-                        delayBox.value = previous;
-                });
-            }
+            onSelected: value => DaemonClient.request("game.set", { keyDelay: Number(value) }, result => {})
+
         }
     }
 
@@ -503,10 +495,7 @@ PageScroll {
 
             checked: root.axis ? root.axis.wholeFast : false
             enabled: root.live && root.first !== null
-            onToggled: {
-                const previous = !checked;
-                root.writeRt({ wholeFast: checked }, wholeFastSwitch, previous);
-            }
+            onToggled: value => root.writeRt({ wholeFast: value }, wholeFastSwitch, !value)
         }
     }
 
@@ -520,10 +509,7 @@ PageScroll {
 
             checked: root.axis ? root.axis.rampage : false
             enabled: root.live && root.first !== null
-            onToggled: {
-                const previous = !checked;
-                root.writeRt({ rampage: checked }, rampageSwitch, previous);
-            }
+            onToggled: value => root.writeRt({ rampage: value }, rampageSwitch, !value)
         }
     }
 

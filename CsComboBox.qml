@@ -18,22 +18,41 @@ Item {
     implicitWidth: Math.max(Tokens.font.body.medium.pointSize * 8, button.implicitWidth)
     implicitHeight: button.implicitHeight
 
-    CsButton {
-        id: button
+    Row {
+        id: split
 
         width: root.width
-        text: root.current ? root.current.text : root.placeholder
-        icon: "unfold_more"
-        enabled: root.enabled
-        onClicked: popup.open()
+        height: root.height
+        spacing: 1
+
+        CsButton {
+            id: button
+
+            width: split.width - arrow.width - split.spacing
+            height: split.height
+            text: root.current ? root.current.text : root.placeholder
+            enabled: root.enabled
+            onClicked: popup.visible ? popup.close() : popup.open()
+        }
+
+        CsButton {
+            id: arrow
+
+            width: Tokens.font.body.medium.pointSize * 2.2
+            height: split.height
+            icon: "unfold_more"
+            enabled: root.enabled
+            onClicked: popup.visible ? popup.close() : popup.open()
+        }
     }
 
     Popup {
         id: popup
 
-        y: button.height + Tokens.padding.extraSmall
-        width: Math.max(button.width, Tokens.font.body.medium.pointSize * 10)
+        y: split.height + Tokens.padding.extraSmall
+        width: Math.max(split.width, Tokens.font.body.medium.pointSize * 10)
         padding: Tokens.padding.extraSmall
+        closePolicy: Popup.CloseOnPressOutside | Popup.CloseOnEscape
 
         background: Rectangle {
             radius: Tokens.rounding.large

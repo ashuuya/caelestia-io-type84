@@ -1,68 +1,104 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// MD3 switch on the Caelestia palette. Uses the Qt Quick template so keyboard
-// focus, checked state and toggled() behave like a real control.
+// MD3 switch on the Caelestia palette. `checked` is the model owned by the
+// page; the thumb follows `shown` so a click never breaks the model binding.
 
 import QtQuick
-import QtQuick.Templates as T
 import Caelestia.Config
 
-T.Switch {
+Item {
     id: root
 
+    property bool checked: false
+    property bool shown: checked
+    property bool enabled: true
+    signal toggled(bool value)
+
+    readonly property bool pressed: area.pressed
     readonly property var palette: Colours
 
-    implicitWidth: indicator.implicitWidth
-    implicitHeight: indicator.implicitHeight
+    implicitWidth: track.implicitWidth
+    implicitHeight: track.implicitHeight
     width: implicitWidth
     height: implicitHeight
     opacity: root.enabled ? 1 : 0.38
+    activeFocusOnTab: true
 
-    indicator: Rectangle {
+    onCheckedChanged: root.shown = root.checked
+
+    function toggle(): void {
+        if (!root.enabled)
+            return;
+        root.shown = !root.shown;
+        root.toggled(root.shown);
+    }
+
+    Rectangle {
         id: track
 
+        anchors.fill: parent
         readonly property real knobSize: root.height - Tokens.padding.extraSmall
-        readonly property real knobWidth: root.pressed ? knobSize * 1.2 : knobSize
 
         implicitWidth: implicitHeight * 1.7
         implicitHeight: Tokens.font.body.medium.pointSize + Tokens.padding.small * 2
 
         radius: Tokens.rounding.full
-        color: root.checked ? Colours.colours.primary : Colours.layer(Colours.colours.surfaceContainerHighest, 1)
+        color: root.shown ? Colours.colours.primary : Colours.layer(Colours.colours.surfaceContainerHighest, 1)
+
+        Behavior on color {
+            ColorAnimation {
+                duration: Tokens.anim.durations.expressiveFastEffects
+                easing: Tokens.anim.expressiveFastEffects
+            }
+        }
 
         Rectangle {
             id: knob
 
-            x: root.checked ? track.width - width - Tokens.padding.extraSmall / 2 : Tokens.padding.extraSmall / 2
-            width: track.knobWidth
+            x: root.shown ? track.width - width - Tokens.padding.extraSmall / 2 : Tokens.padding.extraSmall / 2
+            width: track.knobSize
             height: track.knobSize
             anchors.verticalCenter: parent.verticalCenter
             radius: Tokens.rounding.full
-            color: root.checked ? Colours.colours.onPrimary : Colours.layer(Colours.colours.outline, 2)
+            color: root.shown ? Colours.colours.onPrimary : Colours.layer(Colours.colours.outline, 2)
 
             Behavior on x {
                 NumberAnimation {
-                    duration: Tokens.anim.durations.expressiveFastEffects
+                    duration: Tokens.anim.durations.expressiveFastSpatial
                     easing: Tokens.anim.expressiveFastSpatial
                 }
             }
 
-            Behavior on width {
-                NumberAnimation {
+            Behavior on color {
+                ColorAnimation {
                     duration: Tokens.anim.durations.expressiveFastEffects
-                    easing: Tokens.anim.expressiveFastSpatial
+                    easing: Tokens.anim.expressiveFastEffects
                 }
             }
         }
 
         CsIcon {
             anchors.centerIn: knob
-            visible: root.checked
+            visible: root.shown
             text: "check"
             color: Colours.colours.primary
             fontStyle: Tokens.font.icon.small
         }
     }
 
-    contentItem: Item {}
+    MouseArea {
+        id: area
+
+        anchors.fill: parent
+        enabled: root.enabled
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.toggle()
+    }
+
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            root.toggle();
+            event.accepted = true;
+        }
+    }
 }

@@ -11,6 +11,7 @@ CsIcon 1.0 CsIcon.qml
 CsLoadingIndicator 1.0 CsLoadingIndicator.qml
 CsProgressBar 1.0 CsProgressBar.qml
 CsSearchBar 1.0 CsSearchBar.qml
+CsScrollField 1.0 CsScrollField.qml
 CsSegmentedButtons 1.0 CsSegmentedButtons.qml
 CsSlider 1.0 CsSlider.qml
 CsStateLayer 1.0 CsStateLayer.qml

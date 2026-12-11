@@ -24,26 +24,33 @@ Item {
     // Stops and the handle keep clear of the rounded ends.
     readonly property real inset: Tokens.padding.large
     readonly property real trackWidth: Math.max(0, root.width - root.inset * 2)
-    readonly property real fraction: root.fractionOf(root.value)
+    readonly property real fraction: root.fractionOf(root.shownValue)
     readonly property real handleX: root.inset + Math.max(0, Math.min(root.trackWidth - root.handleWidth, root.fraction * (root.trackWidth - root.handleWidth)))
     readonly property real activeEnd: Math.max(root.inset, root.handleX - root.gap)
     readonly property real inactiveStart: Math.min(root.width - root.inset, root.handleX + root.handleWidth + root.gap)
 
     // Ascending stops; the first one may be 0 (no limit).
     property var stops: []
+    // Model value owned by the page; the handle follows `shownValue` so drag
+    // feedback never breaks the page binding.
     property real value: 0
+    property real shownValue: value
+    property bool animate: false
     // Value shown in the bubble above the handle; numbers only, no unit.
     property string valueText: ""
     // Discrete controls (rates, counts) round to whole stops; continuous ones
     // (dead zones) keep the interpolated fraction.
     property bool integerStops: true
-    property bool showStops: false
+    property bool showStops: true
 
     signal moved(real value)
 
     implicitHeight: root.handleHeight
     width: implicitWidth
     height: implicitHeight
+
+    onValueChanged: root.shownValue = root.value
+    Component.onCompleted: Qt.callLater(() => root.animate = true)
 
     function valueAt(f) {
         const n = root.stops.length;
@@ -82,7 +89,7 @@ Item {
         color: root.ready ? root.palette.colours.primary : "transparent"
 
         Behavior on width {
-            enabled: !dragArea.pressed
+            enabled: !dragArea.pressed && root.animate
             NumberAnimation {
                 duration: Tokens.anim.durations.expressiveFastEffects
                 easing: Tokens.anim.expressiveFastEffects
@@ -101,7 +108,7 @@ Item {
         color: root.ready ? root.palette.colours.secondaryContainer : "transparent"
 
         Behavior on x {
-            enabled: !dragArea.pressed
+            enabled: !dragArea.pressed && root.animate
             NumberAnimation {
                 duration: Tokens.anim.durations.expressiveFastEffects
                 easing: Tokens.anim.expressiveFastEffects
@@ -109,7 +116,7 @@ Item {
         }
 
         Behavior on width {
-            enabled: !dragArea.pressed
+            enabled: !dragArea.pressed && root.animate
             NumberAnimation {
                 duration: Tokens.anim.durations.expressiveFastEffects
                 easing: Tokens.anim.expressiveFastEffects
@@ -154,7 +161,7 @@ Item {
         color: root.ready ? root.palette.colours.primary : "transparent"
 
         Behavior on x {
-            enabled: !dragArea.pressed
+            enabled: !dragArea.pressed && root.animate
             NumberAnimation {
                 duration: Tokens.anim.durations.expressiveFastEffects
                 easing: Tokens.anim.expressiveFastEffects
@@ -201,10 +208,15 @@ Item {
         height: root.handleHeight
         cursorShape: Qt.PointingHandCursor
         preventStealing: true
-        onPressed: (mouse) => root.moved(root.valueAt((mouse.x - root.inset - root.handleWidth / 2) / Math.max(1, root.trackWidth - root.handleWidth)))
+        onPressed: (mouse) => {
+            root.shownValue = root.valueAt((mouse.x - root.inset - root.handleWidth / 2) / Math.max(1, root.trackWidth - root.handleWidth));
+            root.moved(root.shownValue);
+        }
         onPositionChanged: (mouse) => {
-            if (pressed)
-                root.moved(root.valueAt((mouse.x - root.inset - root.handleWidth / 2) / Math.max(1, root.trackWidth - root.handleWidth)));
+            if (pressed) {
+                root.shownValue = root.valueAt((mouse.x - root.inset - root.handleWidth / 2) / Math.max(1, root.trackWidth - root.handleWidth));
+                root.moved(root.shownValue);
+            }
         }
     }
 }

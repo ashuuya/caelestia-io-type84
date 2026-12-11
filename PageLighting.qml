@@ -196,15 +196,12 @@ PageScroll {
 
             checked: root.led.colorMode === 0
             enabled: root.live
-            onToggled: {
-                const previous = !checked;
-                DaemonClient.request("led.set", { colorMode: checked ? 0 : 1 }, result => {
-                    if (result)
-                        root.led = result;
-                    else
-                        colorSwitch.checked = previous;
-                });
-            }
+            onToggled: value => DaemonClient.request("led.set", { colorMode: value ? 0 : 1 }, result => {
+                if (result)
+                    root.led = result;
+                else
+                    colorSwitch.shown = !value;
+            })
         }
     }
 
