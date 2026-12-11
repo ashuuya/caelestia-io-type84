@@ -1,6 +1,6 @@
 # Caelestia IO Type 84
 
-Версия 0.14.0. Нативный конфигуратор для магнитной клавиатуры **IO by Red Square Type 84
+Версия 0.14.1. Нативный конфигуратор для магнитной клавиатуры **IO by Red Square Type 84
 Magnetic Pro Wireless** в стиле рабочего стола Caelestia: QML/Quickshell для
 интерфейса и небольшой C++/Qt демон для USB HID.
 

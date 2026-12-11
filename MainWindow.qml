@@ -43,6 +43,7 @@ FloatingWindow {
     implicitHeight: Math.round((win.screen ? win.screen.height : 1440) * Tokens.sizes.nexus.heightMult)
     minimumSize: Qt.size(Tokens.sizes.nexus.minWidth, Tokens.sizes.nexus.minHeight)
     color: Colours.ready ? Colours.layer(Colours.colours.surface, 0) : "transparent"
+    surfaceFormat.opaque: false
     visible: true
 
     function showWindow(): void {
@@ -101,6 +102,7 @@ FloatingWindow {
     BlobGroup {
         id: blobGroup
 
+        Tokens.screen: win.screen ? win.screen.name : ""
         smoothing: Tokens.rounding.medium
         color: win.blobColour
     }
@@ -108,6 +110,7 @@ FloatingWindow {
     BlobInvertedRect {
         anchors.fill: parent
         group: blobGroup
+        opacity: win.blobColour.a
         radius: Tokens.rounding.large
         borderLeft: win.railWidth + Tokens.padding.large * 2
         borderRight: Tokens.padding.medium
@@ -134,6 +137,7 @@ FloatingWindow {
         anchors.right: parent.right
         anchors.top: parent.top
         group: blobGroup
+        opacity: win.blobColour.a
         radius: Tokens.rounding.medium
         implicitWidth: closeButton.implicitWidth + Tokens.padding.extraSmall * 2
         implicitHeight: closeButton.implicitHeight + Tokens.padding.extraSmall
