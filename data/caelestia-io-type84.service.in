@@ -1,0 +1,12 @@
+[Unit]
+Description=IO Type 84 Magnetic Pro daemon
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=@CMAKE_INSTALL_FULL_BINDIR@/caelestia-io-type84d
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

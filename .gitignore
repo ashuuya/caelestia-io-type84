@@ -1,0 +1,16 @@
+build*/
+.cache/
+.qt/
+.cmake/
+.clangd
+compile_commands.json
+*.qmlc
+*.jsc
+*.autosave
+*~
+.idea/
+.vscode/
+settings.json
+*.key
+api.key
+tests/run/lib/

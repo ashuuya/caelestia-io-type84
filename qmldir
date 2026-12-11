@@ -1,0 +1,31 @@
+module caelestia.io.type84
+
+singleton AppSettings 1.0 AppSettings.qml
+singleton Colours 1.0 Colours.qml
+singleton DaemonClient 1.0 DaemonClient.qml
+CsButton 1.0 CsButton.qml
+CsComboBox 1.0 CsComboBox.qml
+CsDialog 1.0 CsDialog.qml
+CsFadeListView 1.0 CsFadeListView.qml
+CsIcon 1.0 CsIcon.qml
+CsLoadingIndicator 1.0 CsLoadingIndicator.qml
+CsProgressBar 1.0 CsProgressBar.qml
+CsSearchBar 1.0 CsSearchBar.qml
+CsSegmentedButtons 1.0 CsSegmentedButtons.qml
+CsSlider 1.0 CsSlider.qml
+CsStateLayer 1.0 CsStateLayer.qml
+CsSwitch 1.0 CsSwitch.qml
+CsTextField 1.0 CsTextField.qml
+KeyDeck 1.0 KeyDeck.qml
+MainWindow 1.0 MainWindow.qml
+NavRail 1.0 NavRail.qml
+PageAdvanced 1.0 PageAdvanced.qml
+PageKeys 1.0 PageKeys.qml
+PageLighting 1.0 PageLighting.qml
+PageMacros 1.0 PageMacros.qml
+PagePerformance 1.0 PagePerformance.qml
+PageScroll 1.0 PageScroll.qml
+PageSettings 1.0 PageSettings.qml
+SectionHeader 1.0 SectionHeader.qml
+SettingRow 1.0 SettingRow.qml
+Version 1.0 Version.qml

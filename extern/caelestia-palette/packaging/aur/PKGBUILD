@@ -1,0 +1,20 @@
+# Maintainer: ashuuya
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+pkgname=caelestia-palette
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Shared Caelestia palette QML module for applications outside the shell"
+arch=('any')
+url="https://github.com/ashuuya/caelestia-palette"
+license=('GPL-3.0-or-later')
+# Caelestia.Config (Tokens) and Caelestia.Images come from caelestia-shell.
+depends=('caelestia-shell>=2.5.0')
+makedepends=('cmake' 'git')
+source=("git+$url.git#tag=v$pkgver")
+sha256sums=('SKIP')
+
+package() {
+    cmake -B build -S "$pkgname" -DCMAKE_INSTALL_PREFIX=/usr
+    DESTDIR="$pkgdir" cmake --install build
+}

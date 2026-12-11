@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Entry point. The window exists only when the Caelestia palette is readable;
+// otherwise the app says why instead of inventing colours.
+
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Caelestia.Config
+import "i18n"
+
+ShellRoot {
+    id: root
+
+    readonly property var palette: Colours
+    property bool _quitting: false
+
+    Connections {
+        target: AppSettings
+
+        function onLanguageChanged(): void {
+            I18n.setLanguage(AppSettings.language);
+        }
+    }
+
+    Component.onCompleted: I18n.setLanguage(AppSettings.language)
+
+    Loader {
+        id: windowLoader
+
+        active: root.palette.ready
+        sourceComponent: windowComponent
+    }
+
+    Loader {
+        active: !root.palette.ready
+        sourceComponent: paletteError
+    }
+
+    Component {
+        id: windowComponent
+
+        MainWindow {
+            onQuitRequested: root.quitApp()
+        }
+    }
+
+    Component {
+        id: paletteError
+
+        FloatingWindow {
+            id: errorWindow
+
+            title: "IO Type 84"
+            implicitWidth: Tokens.sizes.nexus.minWidth
+            implicitHeight: Tokens.sizes.nexus.minHeight
+            visible: true
+
+            SystemPalette {
+                id: systemPalette
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                color: systemPalette.window
+
+                Column {
+                    anchors.centerIn: parent
+                    width: parent.width - Tokens.padding.extraLarge * 2
+                    spacing: Tokens.spacing.medium
+
+                    Text {
+                        width: parent.width
+                        text: "IO Type 84"
+                        color: systemPalette.windowText
+                        font.pointSize: 18
+                        font.bold: true
+                    }
+
+                    Text {
+                        width: parent.width
+                        text: root.palette.error
+                        color: systemPalette.windowText
+                        font.pointSize: 11
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+        }
+    }
+
+    IpcHandler {
+        target: "caelestia-io-type84"
+
+        function show(): void {
+            if (windowLoader.item)
+                windowLoader.item.showWindow();
+        }
+
+        function hide(): void {
+            if (windowLoader.item)
+                windowLoader.item.hideWindow();
+        }
+
+        function toggle(): void {
+            if (root._quitting)
+                return;
+            if (windowLoader.item)
+                windowLoader.item.toggleWindow();
+        }
+
+        function quit(): void {
+            root.quitApp();
+        }
+    }
+
+    function quitApp() {
+        if (root._quitting)
+            return;
+        root._quitting = true;
+        if (windowLoader.item)
+            windowLoader.item.hideWindow();
+        Quickshell.execDetached(["kill", "-TERM", String(Quickshell.processId)]);
+    }
+}

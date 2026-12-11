@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Wrapper: start the daemon if needed, then focus or launch the QML window.
+
+CONFIG="@CMAKE_INSTALL_PREFIX@/share/caelestia-io-type84"
+CTL="@CMAKE_INSTALL_FULL_BINDIR@/caelestia-io-type84ctl"
+if [ -n "$XDG_RUNTIME_DIR" ]; then
+    SOCKET="$XDG_RUNTIME_DIR/caelestia-io-type84/daemon.sock"
+else
+    SOCKET="/tmp/caelestia-io-type84-$(id -u)/daemon.sock"
+fi
+
+if qs -p "$CONFIG" ipc call -- caelestia-io-type84 show >/dev/null 2>&1; then
+    exit 0
+fi
+
+if ! "$CTL" --socket "$SOCKET" ping >/dev/null 2>&1; then
+    @CMAKE_INSTALL_FULL_BINDIR@/caelestia-io-type84d >/dev/null 2>&1 &
+fi
+
+exec qs -p "$CONFIG"

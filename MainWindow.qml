@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Main window: identity rail on the left, physical deck on top of the active
+// page. The rail stays narrower than the settings area, like Caelestia Nexus.
+
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Caelestia.Config
+import "i18n"
+
+FloatingWindow {
+    id: win
+
+    readonly property var palette: Colours
+    readonly property var status: DaemonClient.status
+    readonly property bool live: win.status.connected === true
+    readonly property bool sleeping: win.status.sleeping === true
+    // The rail is a navigation column, not a details pane: it stays around a
+    // fifth of the window, while the deck and settings share one reading width.
+    readonly property int railWidth: Math.min(Tokens.sizes.nexus.maxNavWidth, Math.round(win.width / 3))
+    readonly property int contentMax: Math.round(Tokens.sizes.nexus.maxContentWidth * 8 / 5)
+
+    readonly property var navItems: {
+        I18n.language;
+        return [
+            { id: "performance", icon: "speed", label: I18n.t("nav.performance"), description: I18n.t("nav.performance.desc") },
+            { id: "keys", icon: "keyboard", label: I18n.t("nav.keys"), description: I18n.t("nav.keys.desc") },
+            { id: "lighting", icon: "lightbulb", label: I18n.t("nav.lighting"), description: I18n.t("nav.lighting.desc") },
+            { id: "advanced", icon: "tune", label: I18n.t("nav.advanced"), description: I18n.t("nav.advanced.desc") },
+            { id: "macros", icon: "bolt", label: I18n.t("nav.macros"), description: I18n.t("nav.macros.desc") }
+        ];
+    }
+
+    signal quitRequested()
+
+    title: "IO Type 84"
+    Config.screen: win.screen ? win.screen.name : ""
+    Tokens.screen: win.screen ? win.screen.name : ""
+    implicitWidth: Math.round(implicitHeight * Tokens.sizes.nexus.ratio)
+    implicitHeight: Math.round((win.screen ? win.screen.height : 1440) * Tokens.sizes.nexus.heightMult)
+    minimumSize: Qt.size(Tokens.sizes.nexus.minWidth, Tokens.sizes.nexus.minHeight)
+    color: Colours.ready ? Colours.layer(Colours.colours.surface, 0) : "transparent"
+    visible: true
+
+    function showWindow(): void {
+        win.visible = true;
+    }
+
+    function hideWindow(): void {
+        win.visible = false;
+    }
+
+    function toggleWindow(): void {
+        win.visible = !win.visible;
+    }
+
+    function selectSlot(slot, additive) {
+        let selection = AppSettings.selection.slice();
+        if (additive) {
+            selection = selection.indexOf(slot) !== -1 ? selection.filter(s => s !== slot) : selection.concat([slot]);
+        } else {
+            selection = [slot];
+        }
+        AppSettings.selection = selection;
+    }
+
+    function transportLabel() {
+        if (win.status.transport === "usb")
+            return I18n.t("status.usb");
+        if (win.status.transport === "bluetooth")
+            return I18n.t("status.bluetooth");
+        if (win.status.transport === "2.4g")
+            return I18n.t("status.wireless");
+        return "";
+    }
+
+    function statusText() {
+        if (!win.live)
+            return I18n.t("status.disconnected");
+        if (win.sleeping)
+            return I18n.t("status.sleeping");
+        const device = win.status.device || ({});
+        let text = win.transportLabel();
+        if (device.battery > 0)
+            text += ` · ${device.battery}%`;
+        else if (device.charging)
+            text += ` · ${I18n.t("status.charging")}`;
+        return text;
+    }
+
+    onClosed: win.hideWindow()
+
+    Shortcut {
+        sequences: ["Ctrl+Q"]
+        onActivated: win.quitRequested()
+    }
+
+    RowLayout {
+        anchors.fill: parent
+        spacing: Tokens.spacing.medium
+
+        Rectangle {
+            id: navPanel
+
+            Layout.fillHeight: true
+            Layout.preferredWidth: win.railWidth
+            Layout.margins: Tokens.padding.large
+            radius: Tokens.rounding.large
+            color: Colours.layer(Colours.colours.surfaceContainerLow, 1)
+
+            NavRail {
+                anchors.fill: parent
+                anchors.margins: Tokens.padding.small
+                current: AppSettings.page
+                items: win.navItems
+                onSelected: id => AppSettings.page = id
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.margins: Tokens.padding.extraLarge
+            spacing: Tokens.spacing.medium
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.maximumWidth: win.contentMax
+                Layout.alignment: Qt.AlignHCenter
+                spacing: Tokens.spacing.medium
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: I18n.t("nav." + AppSettings.page)
+                        color: Colours.colours.onSurface
+                        font: Tokens.font.title.large
+                        elide: Text.ElideRight
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: I18n.t("nav." + AppSettings.page + ".desc")
+                        color: Colours.colours.onSurfaceVariant
+                        font: Tokens.font.body.small
+                        elide: Text.ElideRight
+                    }
+                }
+
+                Rectangle {
+                    implicitWidth: pill.implicitWidth + Tokens.padding.medium * 2
+                    implicitHeight: pill.implicitHeight + Tokens.padding.small * 2
+                    radius: Tokens.rounding.full
+                    color: Colours.layer(Colours.colours.surfaceContainerHigh, 1)
+
+                    RowLayout {
+                        id: pill
+
+                        anchors.centerIn: parent
+                        spacing: Tokens.spacing.extraSmall
+
+                        Rectangle {
+                            Layout.alignment: Qt.AlignVCenter
+                            implicitWidth: Tokens.padding.extraSmall
+                            implicitHeight: implicitWidth
+                            radius: Tokens.rounding.full
+                            color: win.live ? win.sleeping ? Colours.colours.outline : Colours.colours.primary : Colours.colours.error
+                        }
+
+                        Text {
+                            Layout.alignment: Qt.AlignVCenter
+                            text: win.statusText()
+                            color: Colours.colours.onSurfaceVariant
+                            font: Tokens.font.label.medium
+                        }
+                    }
+                }
+
+                CsButton {
+                    icon: "close"
+                    flat: true
+                    onClicked: win.hideWindow()
+                }
+            }
+
+            KeyDeck {
+                Layout.fillWidth: true
+                Layout.maximumWidth: win.contentMax
+                Layout.alignment: Qt.AlignHCenter
+                selectedSlots: AppSettings.selection
+                calibrationStatus: DaemonClient.calibration.active ? (DaemonClient.calibration.statuses || ({})) : ({})
+                onActivationRequested: (slot, additive) => win.selectSlot(slot, additive)
+            }
+
+            Loader {
+                id: pageLoader
+
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+
+                sourceComponent: AppSettings.page === "keys" ? keysPage : AppSettings.page === "lighting" ? lightingPage : AppSettings.page === "advanced" ? advancedPage : AppSettings.page === "macros" ? macrosPage : AppSettings.page === "settings" ? settingsPage : performancePage
+            }
+        }
+    }
+
+    Component {
+        id: performancePage
+
+        PagePerformance {}
+    }
+
+    Component {
+        id: keysPage
+
+        PageKeys {
+            selection: AppSettings.selection
+            fnLayer: AppSettings.fnLayer
+        }
+    }
+
+    Component {
+        id: lightingPage
+
+        PageLighting {}
+    }
+
+    Component {
+        id: advancedPage
+
+        PageAdvanced { selection: AppSettings.selection }
+    }
+
+    Component {
+        id: macrosPage
+
+        PageMacros {}
+    }
+
+    Component {
+        id: settingsPage
+
+        PageSettings {}
+    }
+}

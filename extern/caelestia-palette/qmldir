@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+module Caelestia.Palette
+singleton CaelestiaPalette 1.0 CaelestiaPalette.qml
+internal PaletteMath PaletteMath.qml

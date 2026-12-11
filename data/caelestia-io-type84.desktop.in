@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=IO Type 84
+GenericName=Keyboard configuration
+Comment=Configure the IO Type 84 Magnetic Pro keyboard
+Exec=@CMAKE_INSTALL_FULL_BINDIR@/caelestia-io-type84
+Icon=caelestia-io-type84
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=keyboard;hid;magnetic;type84;
+StartupWMClass=org.quickshell
