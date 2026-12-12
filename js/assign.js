@@ -174,3 +174,40 @@ function mouseBinding(sub, val) {
 function funcBinding(id) {
     return [13, (id >> 16) & 0xFF, (id >> 8) & 0xFF, id & 0xFF];
 }
+
+function isDefault(binding) {
+    return !binding || (binding[0] === 0 && binding[1] === 0 && binding[2] === 0 && binding[3] === 0);
+}
+
+// Short badge shown under the key label on the deck, as in the reference app.
+function badge(binding, lang) {
+    if (isDefault(binding))
+        return "";
+    const page = binding[0];
+    if (page === 2) {
+        const key = hidNames[binding[2]] || String(binding[2]);
+        if (!binding[1])
+            return key.slice(0, 9);
+        const mods = modifierBits.filter(bit => binding[1] & bit.mask).map(bit => bit.label.replace(/^L/, ""));
+        return (mods.join("+") + "+" + key).slice(0, 9);
+    }
+    if (page === 3)
+        return lang === "ru" ? "Медиа" : "Media";
+    if (page === 1)
+        return lang === "ru" ? "Мышь" : "Mouse";
+    if (page === 6)
+        return "M" + (binding[1] + 1);
+    if (page === 8)
+        return "DKS";
+    if (page === 9)
+        return "MT";
+    if (page === 10)
+        return "TGL";
+    if (page === 11)
+        return "SOCD";
+    if (page === 12)
+        return "RS";
+    if (page === 13)
+        return "Fn";
+    return "";
+}

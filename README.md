@@ -28,13 +28,17 @@ navigation rail и постоянная дека 84 клавиш. Небольш
 - не веб-приложение: ни Electron, ни WebView, ни HTML-интерфейса;
 - не универсальный конфигуратор: только IO Type 84 с её раскладкой и
   протоколом (VID `0x0C45`);
-- не полный паритет с оригиналом: цвет и направление подсветки, кастомная
-  карта, а также мышь и мультимедиа в редакторе клавиш пока не редактируются.
+- не полный паритет с оригиналом: разделы собраны заново на QML, их порядок
+  и оформление отличаются, часть служебных мелочей оригинала может отсутствовать.
 
-Версия 0.16.2: параметры производительности, назначение клавиш и Fn-слой,
-эффект подсветки, Rapid Trigger, DKS, SOCD, Rapid Snap, Tap-hold, Toggle,
-калибровка V2 с живым прогрессом по клавишам, 16 слотов макросов, захват
-звука выбранного приложения PipeWire и интерфейс на русском и английском.
+Версия 0.17.0: шесть разделов — свитчи, продвинутое, клавиши, макросы,
+подсветка, настройки; Rapid Trigger с применением к выбранным клавишам,
+мёртвые зоны, калибровка V2 с живым прогрессом по клавишам, DKS, SOCD,
+Rapid Snap, Tap-hold, Toggle и пары клавиш, пресеты раскладки, 16 слотов
+макросов с памятью и режимами воспроизведения, 20 эффектов подсветки с
+палитрой, направлением и поклавишной картой RGB, профили 1–4, резервные
+копии JSON, заводской сброс клавиатуры, захват звука приложения PipeWire
+и интерфейс на русском и английском.
 
 ## Зависимости
 
@@ -82,13 +86,14 @@ cmake --install build
 | `shell.qml` | точка входа, `IpcHandler`, жизненный цикл приложения |
 | `MainWindow.qml` | окно, блоб-фон, заголовок, компоновка rail и контента |
 | `NavRail.qml` | navigation rail по разделам |
-| `KeyDeck.qml` | постоянная дека 84 клавиш, выбор и подсветка клавиш |
-| `PagePerformance.qml` | игровой режим, частота опроса, сон, мёртвые зоны |
-| `PageKeys.qml` | назначение клавиш Base и Fn |
-| `PageLighting.qml` | эффект, яркость, скорость, режим цвета |
-| `PageAdvanced.qml` | Rapid Trigger, DKS, SOCD, калибровка, музыка |
-| `PageMacros.qml` | 16 слотов макросов и их привязка |
-| `PageSettings.qml` | устройство, язык, сведения |
+| `KeyDeck.qml` | постоянная дека 84 клавиш: выбор, пресеты, подписи и цвета |
+| `PageSwitches.qml` | Rapid Trigger, мёртвые зоны, калибровка V2 |
+| `PageKeys.qml` | назначение клавиш Base и Fn, пресеты раскладки |
+| `PageAdvanced.qml` | DKS, SOCD, Rapid Snap, Tap-hold, Toggle, пары клавиш |
+| `PageMacros.qml` | 16 слотов макросов: запись, память, режим, привязка |
+| `PageLighting.qml` | 20 эффектов, палитра, направление, карта RGB, музыка |
+| `PageSettings.qml` | системные параметры, профили, копии, сброс, устройство |
+| `ProfileStore.qml` | профили 1–4 и резервные копии в `~/.config/caelestia-io-type84` |
 | `Cs*.qml` | элементы Material 3 на токенах Caelestia |
 | `AppSettings.qml`, `DaemonClient.qml` | `ui.json` и клиент сокета демона |
 | `Colours.qml` | обёртка над `CaelestiaPalette` |
@@ -109,10 +114,11 @@ cmake --install build
 `{"id","result"}` или `{"id","error"}`, события `device` и `calibration`
 после `subscribe`.
 
-Методы: `ping`, `status`, `device.refresh`, `subscribe`, `game.set`,
-`keys.get`/`keys.set`, `led.get`/`led.set`, `rt.get`/`rt.set`,
-`dks.get`/`dks.set`, `calibration.start`/`cancel`/`simulation`,
-`macro.get`/`macro.set`, `music.sources`/`start`/`stop`/`get`/`configure`.
+Методы: `ping`, `status`, `device.refresh`, `device.reset`, `subscribe`,
+`game.set`, `keys.get`/`keys.set`/`keys.default`, `led.get`/`led.set`,
+`led.custom.get`/`led.custom.set`, `rt.get`/`rt.set`, `dks.get`/`dks.set`,
+`calibration.start`/`cancel`/`simulation`, `macro.get`/`macro.set`,
+`music.sources`/`start`/`stop`/`get`/`configure`.
 
 Устройство ищется по `/sys/class/hidraw`, `uevent` и report descriptor:
 VID `0x0C45`, донгл `0xFEFE`, проводные `0x80D6`/`0x80D9`; приоритет у
@@ -138,8 +144,9 @@ VID `0x0C45`, донгл `0xFEFE`, проводные `0x80D6`/`0x80D9`; при�
 есть только у карточек `SettingRow`.
 
 Выбор клавиши — ЛКМ, добавить или убрать — `Ctrl` либо ПКМ. Выбор хранится в
-`ui.json` и переживает перезапуск. Страницы пишут сразу, без кнопки
-«Применить»; статус-пилюля показывает транспорт, заряд или сон и точку связи.
+`ui.json` и переживает перезапуск. Параметры пишутся сразу; эффект подсветки
+применяется кнопкой «Применить эффект», карта RGB — кнопкой «Записать в
+клавиатуру». Статус-пилюля показывает транспорт, заряд или сон и точку связи.
 
 IPC-функции: `show`, `hide`, `toggle`, `quit`. Обёртка вызывает
 `qs ipc call -- caelestia-io-type84 show`; префикс `--` обязателен, иначе

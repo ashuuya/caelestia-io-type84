@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Lighting page: effect, brightness, speed and colour mode are real device
-// values. Colour and direction are shown but not edited yet.
+// Lighting page: hardware effects (mode, palette, brightness, speed,
+// direction), per-key custom RGB map and PipeWire music sync.
 
 import QtQuick
 import QtQuick.Layouts
@@ -14,7 +14,15 @@ PageScroll {
     id: root
 
     property var led: ({})
+    property var custom: []
     property bool loading: false
+    property bool rainbow: false
+    property bool reverse: false
+    property string primaryHex: "#ffffff"
+    property string accentHex: "#ffffff"
+    property string brushHex: "#7aa2f7"
+    property string effectMessage: ""
+    property string customMessage: ""
     property real pendingBrightness: 0
     property real pendingSpeed: 0
     property var music: DaemonClient.status.music || ({ enabled: false })
@@ -82,13 +90,170 @@ PageScroll {
         return Keymap.lightingModes.map(mode => ({ value: String(mode.code), text: I18n.language === "en" ? (mode.nameEn || mode.name) : mode.name }));
     }
     readonly property var levels: [0, 1, 2, 3, 4, 5]
+    readonly property var deckColors: {
+        const map = {};
+        if (!root.custom || root.custom.length < 128)
+            return map;
+        for (let slot = 0; slot < 128; ++slot) {
+            const color = root.custom[slot];
+            if (!color)
+                continue;
+            if (color[0] || color[1] || color[2])
+                map[slot] = Qt.rgba(color[0] / 255, color[1] / 255, color[2] / 255, 1);
+        }
+        return map;
+    }
+
+    function hex(rgb): string {
+        if (!rgb || rgb.length < 3)
+            return "#000000";
+        const part = value => Math.max(0, Math.min(255, Math.round(value))).toString(16).padStart(2, "0");
+        return `#${part(rgb[0])}${part(rgb[1])}${part(rgb[2])}`;
+    }
+
+    function parseHex(text): var {
+        const match = String(text).trim().match(/^#?([0-9a-fA-F]{6})$/);
+        if (!match)
+            return null;
+        const value = parseInt(match[1], 16);
+        return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+    }
+
+    function syncFromLed(): void {
+        root.primaryHex = root.hex(root.led.rgb);
+        root.accentHex = root.hex(root.led.rgb2);
+        root.rainbow = (root.led.colorMode ?? 0) === 1;
+        root.reverse = (root.led.direction ?? 0) === 1;
+    }
+
+    function applyEffect(): void {
+        if (!root.live)
+            return;
+        const primary = root.parseHex(root.primaryHex);
+        const accent = root.parseHex(root.accentHex);
+        if (!primary || !accent) {
+            root.effectMessage = I18n.t("light.invalidColor");
+            return;
+        }
+        const patch = {
+            mode: root.led.mode ?? 1,
+            rgb: primary,
+            rgb2: accent,
+            colorMode: root.rainbow ? 1 : 0,
+            brightness: Math.round(root.pendingBrightness || root.led.brightness || 0),
+            speed: Math.round(root.pendingSpeed || root.led.speed || 0),
+            direction: root.reverse ? 1 : 0
+        };
+        if (patch.mode === 0)
+            patch.brightness = 0;
+        DaemonClient.request("led.set", patch, result => {
+            if (result) {
+                root.led = result;
+                root.effectMessage = I18n.t("light.applied", root.modeName(patch.mode));
+            } else {
+                root.effectMessage = DaemonClient.lastError || I18n.t("light.failed");
+            }
+        });
+    }
+
+    function modeName(code): string {
+        const mode = Keymap.lightingModes.find(item => item.code === code);
+        if (!mode)
+            return String(code);
+        return I18n.language === "en" ? (mode.nameEn || mode.name) : mode.name;
+    }
+
+    function loadCustom(): void {
+        DaemonClient.request("led.custom.get", {}, result => {
+            if (result && result.colors)
+                root.custom = result.colors;
+        });
+    }
+
+    function selectedSlots(): var {
+        return (AppSettings.selection || []).filter(slot => slot >= 0 && slot < 128);
+    }
+
+    function paintSelected(color): void {
+        const slots = root.selectedSlots();
+        if (slots.length === 0) {
+            root.customMessage = I18n.t("light.noSelection");
+            return;
+        }
+        const colors = root.custom.slice();
+        for (const slot of slots)
+            colors[slot] = color;
+        root.custom = colors;
+        root.customMessage = I18n.t("light.painted", slots.length);
+    }
+
+    function paintBrush(): void {
+        const color = root.parseHex(root.brushHex);
+        if (!color) {
+            root.customMessage = I18n.t("light.invalidColor");
+            return;
+        }
+        root.paintSelected(color);
+    }
+
+    function presetWhite(): void {
+        const colors = [];
+        for (let slot = 0; slot < 128; ++slot)
+            colors.push([235, 240, 255]);
+        root.custom = colors;
+        root.customMessage = I18n.t("light.presetApplied");
+    }
+
+    function presetCaelestia(): void {
+        const colors = [];
+        for (let slot = 0; slot < 128; ++slot)
+            colors.push([90, 130, 225]);
+        for (const slot of Keymap.wasd)
+            colors[slot] = [243, 139, 168];
+        for (const slot of [0, 76, 83])
+            colors[slot] = [166, 227, 161];
+        root.custom = colors;
+        root.customMessage = I18n.t("light.presetApplied");
+    }
+
+    function saveCustom(): void {
+        if (!root.live || root.custom.length < 128) {
+            root.customMessage = I18n.t("light.failed");
+            return;
+        }
+        DaemonClient.request("led.custom.set", { colors: root.custom }, result => {
+            if (!result) {
+                root.customMessage = DaemonClient.lastError || I18n.t("light.failed");
+                return;
+            }
+            const patch = {
+                mode: 128,
+                brightness: Math.round(root.pendingBrightness || root.led.brightness || 4) || 4,
+                speed: Math.round(root.pendingSpeed || root.led.speed || 0),
+                colorMode: root.rainbow ? 1 : 0,
+                direction: root.reverse ? 1 : 0,
+                rgb: root.parseHex(root.primaryHex) || [255, 255, 255],
+                rgb2: root.parseHex(root.accentHex) || [255, 255, 255]
+            };
+            DaemonClient.request("led.set", patch, second => {
+                if (second) {
+                    root.led = second;
+                    root.customMessage = I18n.t("light.customSaved");
+                } else {
+                    root.customMessage = DaemonClient.lastError || I18n.t("light.failed");
+                }
+            });
+        });
+    }
 
     function load(): void {
         root.loading = true;
         DaemonClient.request("led.get", {}, result => {
             root.loading = false;
-            if (result)
+            if (result) {
                 root.led = result;
+                root.syncFromLed();
+            }
         });
     }
 
@@ -171,21 +336,8 @@ PageScroll {
             AppSettings.musicBgBrightness = root.music.bgBrightness ?? 25;
         }
         root.load();
+        root.loadCustom();
         root.loadMusic();
-    }
-
-    Timer {
-        id: brightnessTimer
-
-        interval: 250
-        onTriggered: root.write({ brightness: root.pendingBrightness }, null, 0)
-    }
-
-    Timer {
-        id: speedTimer
-
-        interval: 250
-        onTriggered: root.write({ speed: root.pendingSpeed }, null, 0)
     }
 
     Timer {
@@ -218,15 +370,59 @@ PageScroll {
             options: root.modes
             value: String(root.led.mode ?? "")
             enabled: root.live && !root.loading
-            onSelected: value => {
-                const previous = String(root.led.mode ?? "");
-                DaemonClient.request("led.set", { mode: Number(value) }, result => {
-                    if (result)
-                        root.led = result;
-                    else
-                        modeBox.value = previous;
-                });
+            onSelected: value => root.led = Object.assign({}, root.led, { mode: Number(value) })
+        }
+    }
+
+    SettingRow {
+        label: I18n.t("light.palette")
+        description: I18n.t("light.palette.desc")
+
+        RowLayout {
+            spacing: Tokens.spacing.small
+
+            CsTextField {
+                implicitWidth: Tokens.font.body.medium.pointSize * 8
+                placeholder: I18n.t("light.primary")
+                text: root.primaryHex
+                enabled: root.live
+                notch: Colours.layer(Colours.colours.surfaceContainerLow, 1)
+                onTextChanged: root.primaryHex = text
             }
+
+            Rectangle {
+                implicitWidth: Tokens.padding.extraLarge
+                implicitHeight: implicitWidth
+                radius: Tokens.rounding.full
+                color: root.parseHex(root.primaryHex) ? root.primaryHex : Colours.colours.outlineVariant
+            }
+
+            CsTextField {
+                implicitWidth: Tokens.font.body.medium.pointSize * 8
+                placeholder: I18n.t("light.accent")
+                text: root.accentHex
+                enabled: root.live
+                notch: Colours.layer(Colours.colours.surfaceContainerLow, 1)
+                onTextChanged: root.accentHex = text
+            }
+
+            Rectangle {
+                implicitWidth: Tokens.padding.extraLarge
+                implicitHeight: implicitWidth
+                radius: Tokens.rounding.full
+                color: root.parseHex(root.accentHex) ? root.accentHex : Colours.colours.outlineVariant
+            }
+        }
+    }
+
+    SettingRow {
+        label: I18n.t("light.rainbow")
+        description: I18n.t("light.rainbow.desc")
+
+        CsSwitch {
+            checked: root.rainbow
+            enabled: root.live
+            onToggled: value => root.rainbow = value
         }
     }
 
@@ -242,10 +438,7 @@ PageScroll {
             value: root.led.brightness ?? 0
             valueText: String(Math.round(value))
             enabled: root.live
-            onMoved: value => {
-                root.pendingBrightness = value;
-                brightnessTimer.restart();
-            }
+            onMoved: value => root.pendingBrightness = value
         }
     }
 
@@ -261,60 +454,125 @@ PageScroll {
             value: root.led.speed ?? 0
             valueText: String(Math.round(value))
             enabled: root.live
-            onMoved: value => {
-                root.pendingSpeed = value;
-                speedTimer.restart();
+            onMoved: value => root.pendingSpeed = value
+        }
+    }
+
+    SettingRow {
+        label: I18n.t("light.direction")
+        description: I18n.t("light.direction.desc")
+
+        CsSwitch {
+            checked: root.reverse
+            enabled: root.live
+            onToggled: value => root.reverse = value
+        }
+    }
+
+    SettingRow {
+        label: I18n.t("light.apply")
+        description: root.effectMessage !== "" ? root.effectMessage : I18n.t("light.writeNote")
+        last: true
+
+        CsButton {
+            text: I18n.t("light.apply")
+            primary: true
+            enabled: root.live && !root.loading
+            onClicked: root.applyEffect()
+        }
+    }
+
+    SectionHeader {
+        text: I18n.t("light.customTitle")
+    }
+
+    SettingRow {
+        label: I18n.t("light.brush")
+        description: I18n.t("light.customHint")
+        first: true
+
+        RowLayout {
+            spacing: Tokens.spacing.small
+
+            CsTextField {
+                implicitWidth: Tokens.font.body.medium.pointSize * 8
+                placeholder: I18n.t("light.brush")
+                text: root.brushHex
+                enabled: root.live
+                notch: Colours.layer(Colours.colours.surfaceContainerLow, 1)
+                onTextChanged: root.brushHex = text
+            }
+
+            Rectangle {
+                implicitWidth: Tokens.padding.extraLarge
+                implicitHeight: implicitWidth
+                radius: Tokens.rounding.full
+                color: root.parseHex(root.brushHex) ? root.brushHex : Colours.colours.outlineVariant
+            }
+
+            CsButton {
+                text: I18n.t("light.paint")
+                tonal: true
+                enabled: root.live
+                onClicked: root.paintBrush()
+            }
+
+            CsButton {
+                text: I18n.t("light.extinguish")
+                flat: true
+                enabled: root.live
+                onClicked: root.paintSelected([0, 0, 0])
             }
         }
     }
 
     SettingRow {
-        label: I18n.t("light.colorMode")
-        description: I18n.t("light.colorMode.desc")
-
-        CsSwitch {
-            id: colorSwitch
-
-            checked: root.led.colorMode === 0
-            enabled: root.live
-            onToggled: value => DaemonClient.request("led.set", { colorMode: value ? 0 : 1 }, result => {
-                if (result)
-                    root.led = result;
-                else
-                    colorSwitch.shown = !value;
-            })
-        }
-    }
-
-    SettingRow {
-        label: I18n.t("light.color")
-        description: I18n.t("adv.unavailable")
+        label: I18n.t("light.customPresets")
+        description: I18n.t("light.customWrite")
         last: true
 
-        Rectangle {
-            implicitWidth: Tokens.padding.extraLarge
-            implicitHeight: implicitWidth
-            radius: Tokens.rounding.full
-            color: root.led.rgb ? Qt.rgba(root.led.rgb[0] / 255, root.led.rgb[1] / 255, root.led.rgb[2] / 255, 1) : Colours.colours.outlineVariant
+        RowLayout {
+            spacing: Tokens.spacing.small
+
+            CsButton {
+                text: I18n.t("light.presetWhite")
+                tonal: true
+                enabled: root.live
+                onClicked: root.presetWhite()
+            }
+
+            CsButton {
+                text: I18n.t("light.presetCaelestia")
+                tonal: true
+                enabled: root.live
+                onClicked: root.presetCaelestia()
+            }
+
+            CsButton {
+                text: I18n.t("light.saveCustom")
+                primary: true
+                enabled: root.live && !root.loading
+                onClicked: root.saveCustom()
+            }
         }
     }
 
     Rectangle {
         Layout.fillWidth: true
         Layout.topMargin: Tokens.spacing.large
-        implicitHeight: note.implicitHeight + Tokens.padding.medium * 2
+        implicitHeight: customNote.implicitHeight + Tokens.padding.medium * 2
         radius: Tokens.rounding.large
         color: Colours.layer(Colours.colours.surfaceContainerHigh, 1)
 
         RowLayout {
-            id: note
+            id: customNote
 
             anchors.fill: parent
             anchors.margins: Tokens.padding.medium
             spacing: Tokens.spacing.small
 
             CsIcon {
-                text: "lightbulb"
+                text: "palette"
                 color: Colours.colours.primary
                 fontStyle: Tokens.font.icon.small
                 Layout.alignment: Qt.AlignTop
@@ -322,7 +580,7 @@ PageScroll {
 
             Text {
                 Layout.fillWidth: true
-                text: I18n.t("light.writeNote")
+                text: root.customMessage !== "" ? root.customMessage : I18n.t("light.customHint")
                 color: Colours.colours.onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
@@ -336,7 +594,7 @@ PageScroll {
 
     SettingRow {
         label: I18n.t("light.music.source")
-        description: root.music.enabled ? I18n.t("light.music.running").arg(root.music.app || "") : I18n.t("light.music.desc")
+        description: root.music.enabled ? I18n.t("light.music.running", root.music.app || "") : I18n.t("light.music.desc")
 
         RowLayout {
             spacing: Tokens.spacing.small

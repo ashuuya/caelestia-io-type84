@@ -133,11 +133,13 @@ QByteArray encodeMacroBlock(const QJsonArray &steps)
 QJsonObject Daemon::calibrationJson() const
 {
     QJsonObject statuses;
+    QJsonObject strokes;
     int done = 0;
     int inProgress = 0;
     int waiting = 0;
     for (auto it = m_calibrationStatus.cbegin(); it != m_calibrationStatus.cend(); ++it) {
         statuses.insert(QString::number(it.key()), it.value());
+        strokes.insert(QString::number(it.key()), m_calibrationStroke.value(it.key()));
         if (it.value() == 2)
             ++done;
         else if (it.value() == 1)
@@ -157,6 +159,7 @@ QJsonObject Daemon::calibrationJson() const
         {QStringLiteral("lastStatus"), m_calibrationLastStatus},
         {QStringLiteral("error"), m_calibrationError},
         {QStringLiteral("statuses"), statuses},
+        {QStringLiteral("strokes"), strokes},
     };
 }
 
@@ -808,6 +811,7 @@ void Daemon::pollCalibration()
             if (!m_calibrationStatus.contains(sample.slot))
                 continue;
             m_calibrationStatus[sample.slot] = sample.status;
+            m_calibrationStroke[sample.slot] = sample.strokeMm;
             m_calibrationLastSlot = sample.slot;
             m_calibrationLastStatus = sample.status;
         }
@@ -909,9 +913,10 @@ QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QSt
         return status();
     }
 
-    if (method == QStringLiteral("keys.get") || method == QStringLiteral("keys.set")) {
+    if (method == QStringLiteral("keys.get") || method == QStringLiteral("keys.set") || method == QStringLiteral("keys.default")) {
         const bool fn = params.value(QStringLiteral("fn")).toBool();
-        const quint8 getCommand = fn ? proto::GetFn : proto::GetKey;
+        const bool defaults = method == QStringLiteral("keys.default");
+        const quint8 getCommand = defaults ? (fn ? proto::GetDefaultFn : proto::GetDefaultKey) : (fn ? proto::GetFn : proto::GetKey);
         const quint8 setCommand = fn ? proto::SetFn : proto::SetKey;
         HidReply read;
         if (m_transport.isOpen())
@@ -934,24 +939,55 @@ QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QSt
         matrix.resize(512);
 
         if (method == QStringLiteral("keys.set")) {
-            const int slot = params.value(QStringLiteral("slot")).toInt(-1);
-            const QJsonArray binding = params.value(QStringLiteral("binding")).toArray();
-            if (slot < 0 || slot >= 128 || binding.size() != 4) {
-                if (errorCode)
-                    *errorCode = QStringLiteral("invalid_params");
-                if (errorMessage)
-                    *errorMessage = QStringLiteral("slot 0..127 and four binding bytes are required");
-                return {};
-            }
-            for (int i = 0; i < 4; ++i)
-                matrix[slot * 4 + i] = static_cast<char>(qBound(0, binding.at(i).toInt(), 255));
-            const HidReply write = writeWithRetry(setCommand, 512, matrix);
-            if (!write.ok()) {
-                if (errorCode)
-                    *errorCode = write.sleeping ? QStringLiteral("sleeping") : QStringLiteral("device_error");
-                if (errorMessage)
-                    *errorMessage = write.error;
-                return {};
+            const QJsonArray matrixRows = params.value(QStringLiteral("bindings")).toArray();
+            if (!matrixRows.isEmpty()) {
+                if (matrixRows.size() != 128) {
+                    if (errorCode)
+                        *errorCode = QStringLiteral("invalid_params");
+                    if (errorMessage)
+                        *errorMessage = QStringLiteral("bindings must contain 128 rows");
+                    return {};
+                }
+                for (int slot = 0; slot < 128; ++slot) {
+                    const QJsonArray row = matrixRows.at(slot).toArray();
+                    if (row.size() != 4) {
+                        if (errorCode)
+                            *errorCode = QStringLiteral("invalid_params");
+                        if (errorMessage)
+                            *errorMessage = QStringLiteral("each bindings row needs four bytes");
+                        return {};
+                    }
+                    for (int i = 0; i < 4; ++i)
+                        matrix[slot * 4 + i] = static_cast<char>(qBound(0, row.at(i).toInt(), 255));
+                }
+                const HidReply write = writeWithRetry(setCommand, 512, matrix);
+                if (!write.ok()) {
+                    if (errorCode)
+                        *errorCode = write.sleeping ? QStringLiteral("sleeping") : QStringLiteral("device_error");
+                    if (errorMessage)
+                        *errorMessage = write.error;
+                    return {};
+                }
+            } else {
+                const int slot = params.value(QStringLiteral("slot")).toInt(-1);
+                const QJsonArray binding = params.value(QStringLiteral("binding")).toArray();
+                if (slot < 0 || slot >= 128 || binding.size() != 4) {
+                    if (errorCode)
+                        *errorCode = QStringLiteral("invalid_params");
+                    if (errorMessage)
+                        *errorMessage = QStringLiteral("slot 0..127 and four binding bytes are required");
+                    return {};
+                }
+                for (int i = 0; i < 4; ++i)
+                    matrix[slot * 4 + i] = static_cast<char>(qBound(0, binding.at(i).toInt(), 255));
+                const HidReply write = writeWithRetry(setCommand, 512, matrix);
+                if (!write.ok()) {
+                    if (errorCode)
+                        *errorCode = write.sleeping ? QStringLiteral("sleeping") : QStringLiteral("device_error");
+                    if (errorMessage)
+                        *errorMessage = write.error;
+                    return {};
+                }
             }
         }
 
@@ -985,10 +1021,12 @@ QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QSt
             return QJsonObject {
                 {QStringLiteral("mode"), static_cast<quint8>(raw[0])},
                 {QStringLiteral("rgb"), QJsonArray {static_cast<quint8>(raw[1]), static_cast<quint8>(raw[2]), static_cast<quint8>(raw[3])}},
+                {QStringLiteral("rgb2"), QJsonArray {static_cast<quint8>(raw[5]), static_cast<quint8>(raw[6]), static_cast<quint8>(raw[7])}},
                 {QStringLiteral("colorMode"), static_cast<quint8>(raw[8])},
                 {QStringLiteral("brightness"), static_cast<quint8>(raw[9])},
                 {QStringLiteral("speed"), static_cast<quint8>(raw[10])},
                 {QStringLiteral("direction"), static_cast<quint8>(raw[11])},
+                {QStringLiteral("effectModeType"), static_cast<quint8>(raw[12])},
             };
         };
 
@@ -1009,6 +1047,14 @@ QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QSt
                 led[2] = static_cast<char>(qBound(0, rgb.at(1).toInt(), 255));
                 led[3] = static_cast<char>(qBound(0, rgb.at(2).toInt(), 255));
             }
+            const QJsonArray rgb2 = params.value(QStringLiteral("rgb2")).toArray();
+            if (rgb2.size() == 3) {
+                led[5] = static_cast<char>(qBound(0, rgb2.at(0).toInt(), 255));
+                led[6] = static_cast<char>(qBound(0, rgb2.at(1).toInt(), 255));
+                led[7] = static_cast<char>(qBound(0, rgb2.at(2).toInt(), 255));
+            }
+            if (params.contains(QStringLiteral("effectModeType")))
+                led[12] = static_cast<char>(qBound(0, params.value(QStringLiteral("effectModeType")).toInt(), 255));
             led[4] = static_cast<char>(0xFF);
             led[13] = 0;
             led[14] = static_cast<char>(0xAA);
@@ -1023,6 +1069,67 @@ QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QSt
             }
         }
         return toJson(led);
+    }
+
+    if (method == QStringLiteral("led.custom.get") || method == QStringLiteral("led.custom.set")) {
+        HidReply read;
+        if (m_transport.isOpen())
+            read = m_transport.transact(proto::GetCustomLed, 512);
+        else
+            read.error = QStringLiteral("io");
+        if (!read.ok()) {
+            if (errorCode)
+                *errorCode = read.sleeping ? QStringLiteral("sleeping") : QStringLiteral("device_error");
+            if (errorMessage)
+                *errorMessage = read.error;
+            return {};
+        }
+        QByteArray custom = read.data.left(512);
+        custom.resize(512);
+
+        auto decode = [](const QByteArray &raw) {
+            QVector<QJsonArray> colors(128, QJsonArray {0, 0, 0});
+            for (int i = 0; i < 128; ++i) {
+                const int off = i * 4;
+                const int ledId = static_cast<quint8>(raw[off]);
+                const int idx = (ledId < 128 && (ledId != 0 || i == 0)) ? ledId : i;
+                colors[idx] = QJsonArray {static_cast<quint8>(raw[off + 1]),
+                                          static_cast<quint8>(raw[off + 2]),
+                                          static_cast<quint8>(raw[off + 3])};
+            }
+            QJsonArray result;
+            for (const QJsonArray &color : colors)
+                result.append(color);
+            return result;
+        };
+
+        if (method == QStringLiteral("led.custom.set")) {
+            const QJsonArray colors = params.value(QStringLiteral("colors")).toArray();
+            if (colors.size() != 128) {
+                if (errorCode)
+                    *errorCode = QStringLiteral("invalid_params");
+                if (errorMessage)
+                    *errorMessage = QStringLiteral("colors must contain 128 rgb triplets");
+                return {};
+            }
+            for (int i = 0; i < 128; ++i) {
+                const QJsonArray color = colors.at(i).toArray();
+                const int off = i * 4;
+                custom[off] = static_cast<char>(i);
+                custom[off + 1] = static_cast<char>(qBound(0, color.at(0).toInt(), 255));
+                custom[off + 2] = static_cast<char>(qBound(0, color.at(1).toInt(), 255));
+                custom[off + 3] = static_cast<char>(qBound(0, color.at(2).toInt(), 255));
+            }
+            const HidReply write = writeWithRetry(proto::SetCustomLed, 512, custom);
+            if (!write.ok()) {
+                if (errorCode)
+                    *errorCode = write.sleeping ? QStringLiteral("sleeping") : QStringLiteral("device_error");
+                if (errorMessage)
+                    *errorMessage = write.error;
+                return {};
+            }
+        }
+        return {{QStringLiteral("colors"), decode(custom)}};
     }
 
     if (method == QStringLiteral("rt.get") || method == QStringLiteral("rt.set")) {
@@ -1066,34 +1173,90 @@ QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QSt
         };
 
         if (method == QStringLiteral("rt.set")) {
-            const int slot = params.value(QStringLiteral("slot")).toInt(-1);
-            if (slot < 0 || slot >= 128) {
-                if (errorCode)
-                    *errorCode = QStringLiteral("invalid_params");
-                if (errorMessage)
-                    *errorMessage = QStringLiteral("slot 0..127 is required");
-                return {};
+            const QJsonArray entries = params.value(QStringLiteral("entries")).toArray();
+            if (!entries.isEmpty()) {
+                if (entries.size() != 128) {
+                    if (errorCode)
+                        *errorCode = QStringLiteral("invalid_params");
+                    if (errorMessage)
+                        *errorMessage = QStringLiteral("entries must contain 128 objects");
+                    return {};
+                }
+                auto putEntryU16 = [&rt](int spot, int byteOffset, double value, double scale) {
+                    const int raw = qBound(0, qRound(value * scale), 65535);
+                    rt[spot + byteOffset] = static_cast<char>(raw & 0xFF);
+                    rt[spot + byteOffset + 1] = static_cast<char>((raw >> 8) & 0xFF);
+                };
+                for (int slot = 0; slot < 128; ++slot) {
+                    const QJsonObject entry = entries.at(slot).toObject();
+                    const int off = slot * 8;
+                    rt[off] = static_cast<char>(qBound(0, entry.value(QStringLiteral("axisType")).toInt(), 255));
+                    quint8 flags = 0;
+                    if (entry.value(QStringLiteral("wholeFast")).toBool())
+                        flags |= 0x01;
+                    if (entry.value(QStringLiteral("rampage")).toBool())
+                        flags |= 0x02;
+                    rt[off + 1] = static_cast<char>(flags);
+                    putEntryU16(off, 2, entry.value(QStringLiteral("trigger")).toDouble(), triggerScale);
+                    putEntryU16(off, 4, entry.value(QStringLiteral("pressRt")).toDouble(), rtScale);
+                    putEntryU16(off, 6, entry.value(QStringLiteral("releaseRt")).toDouble(), rtScale);
+                }
+                const HidReply write = writeWithRetry(proto::SetRt, 1024, rt);
+                if (!write.ok()) {
+                    if (errorCode)
+                        *errorCode = write.sleeping ? QStringLiteral("sleeping") : QStringLiteral("device_error");
+                    if (errorMessage)
+                        *errorMessage = write.error;
+                    return {};
+                }
+                return {{QStringLiteral("rtPrecision"), precision}, {QStringLiteral("entries"), entriesJson()}};
             }
-            const int off = slot * 8;
-            if (params.contains(QStringLiteral("axisType")))
-                rt[off] = static_cast<char>(qBound(0, params.value(QStringLiteral("axisType")).toInt(), 255));
-            quint8 flags = static_cast<quint8>(rt[off + 1]);
-            if (params.contains(QStringLiteral("wholeFast")))
-                flags = params.value(QStringLiteral("wholeFast")).toBool() ? (flags | 0x01) : (flags & ~0x01);
-            if (params.contains(QStringLiteral("rampage")))
-                flags = params.value(QStringLiteral("rampage")).toBool() ? (flags | 0x02) : (flags & ~0x02);
-            rt[off + 1] = static_cast<char>(flags);
-            auto putU16 = [&rt, off](int byteOffset, double value, double scale) {
+            QVector<int> targetSlots;
+            const QJsonArray slotList = params.value(QStringLiteral("slots")).toArray();
+            for (const QJsonValue &value : slotList) {
+                const int slot = value.toInt(-1);
+                if (slot < 0 || slot >= 128) {
+                    if (errorCode)
+                        *errorCode = QStringLiteral("invalid_params");
+                    if (errorMessage)
+                        *errorMessage = QStringLiteral("slots must be 0..127");
+                    return {};
+                }
+                targetSlots.append(slot);
+            }
+            if (targetSlots.isEmpty()) {
+                const int slot = params.value(QStringLiteral("slot")).toInt(-1);
+                if (slot < 0 || slot >= 128) {
+                    if (errorCode)
+                        *errorCode = QStringLiteral("invalid_params");
+                    if (errorMessage)
+                        *errorMessage = QStringLiteral("slot 0..127 is required");
+                    return {};
+                }
+                targetSlots.append(slot);
+            }
+            auto putU16 = [&rt](int spot, int byteOffset, double value, double scale) {
                 const int raw = qBound(0, qRound(value * scale), 65535);
-                rt[off + byteOffset] = static_cast<char>(raw & 0xFF);
-                rt[off + byteOffset + 1] = static_cast<char>((raw >> 8) & 0xFF);
+                rt[spot + byteOffset] = static_cast<char>(raw & 0xFF);
+                rt[spot + byteOffset + 1] = static_cast<char>((raw >> 8) & 0xFF);
             };
-            if (params.contains(QStringLiteral("trigger")))
-                putU16(2, params.value(QStringLiteral("trigger")).toDouble(), triggerScale);
-            if (params.contains(QStringLiteral("pressRt")))
-                putU16(4, params.value(QStringLiteral("pressRt")).toDouble(), rtScale);
-            if (params.contains(QStringLiteral("releaseRt")))
-                putU16(6, params.value(QStringLiteral("releaseRt")).toDouble(), rtScale);
+            for (int slot : targetSlots) {
+                const int off = slot * 8;
+                if (params.contains(QStringLiteral("axisType")))
+                    rt[off] = static_cast<char>(qBound(0, params.value(QStringLiteral("axisType")).toInt(), 255));
+                quint8 flags = static_cast<quint8>(rt[off + 1]);
+                if (params.contains(QStringLiteral("wholeFast")))
+                    flags = params.value(QStringLiteral("wholeFast")).toBool() ? (flags | 0x01) : (flags & ~0x01);
+                if (params.contains(QStringLiteral("rampage")))
+                    flags = params.value(QStringLiteral("rampage")).toBool() ? (flags | 0x02) : (flags & ~0x02);
+                rt[off + 1] = static_cast<char>(flags);
+                if (params.contains(QStringLiteral("trigger")))
+                    putU16(off, 2, params.value(QStringLiteral("trigger")).toDouble(), triggerScale);
+                if (params.contains(QStringLiteral("pressRt")))
+                    putU16(off, 4, params.value(QStringLiteral("pressRt")).toDouble(), rtScale);
+                if (params.contains(QStringLiteral("releaseRt")))
+                    putU16(off, 6, params.value(QStringLiteral("releaseRt")).toDouble(), rtScale);
+            }
             const HidReply write = writeWithRetry(proto::SetRt, 1024, rt);
             if (!write.ok()) {
                 if (errorCode)
@@ -1153,41 +1316,57 @@ QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QSt
         };
 
         if (method == QStringLiteral("dks.set")) {
-            const int slot = params.value(QStringLiteral("slot")).toInt(-1);
-            const QJsonObject entry = params.value(QStringLiteral("entry")).toObject();
-            if (slot < 0 || slot >= 64) {
-                if (errorCode)
-                    *errorCode = QStringLiteral("invalid_params");
-                if (errorMessage)
-                    *errorMessage = QStringLiteral("DKS slot 0..63 is required");
-                return {};
-            }
-            const int off = slot * 16;
-            auto putMm = [&dks, off](int byte, const QJsonObject &object, const char *key, double fallback) {
-                const double value = object.contains(QLatin1String(key)) ? object.value(QLatin1String(key)).toDouble() : fallback;
-                dks[off + byte] = static_cast<char>(qBound(1, qRound(value * 10.0), 36));
-            };
-            putMm(0, entry, "make1", 0.8);
-            putMm(1, entry, "make2", 2.6);
-            putMm(2, entry, "break1", 2.6);
-            putMm(3, entry, "break2", 0.8);
-            const QJsonArray actions = entry.value(QStringLiteral("actions")).toArray();
-            for (int i = 0; i < 4; ++i) {
-                dks[off + 4 + i * 2] = 0;
-                dks[off + 5 + i * 2] = static_cast<char>(qBound(0, i < actions.size() ? actions.at(i).toInt() : 0, 255));
-            }
-            const QJsonArray stages = entry.value(QStringLiteral("stages")).toArray();
-            for (int st = 0; st < 4; ++st) {
-                const QJsonArray row = st < stages.size() ? stages.at(st).toArray() : QJsonArray {};
-                quint8 bits = 0;
-                for (int act = 0; act < 4; ++act) {
-                    const QString mode = act < row.size() ? row.at(act).toString() : QStringLiteral("off");
-                    if (mode == QStringLiteral("tap"))
-                        bits |= (1 << act);
-                    else if (mode == QStringLiteral("hold"))
-                        bits |= (1 << (act + 4));
+            auto writeEntry = [&dks](int slot, const QJsonObject &entry) {
+                const int off = slot * 16;
+                auto putMm = [&dks, off](int byte, const QJsonObject &object, const char *key, double fallback) {
+                    const double value = object.contains(QLatin1String(key)) ? object.value(QLatin1String(key)).toDouble() : fallback;
+                    dks[off + byte] = static_cast<char>(qBound(1, qRound(value * 10.0), 36));
+                };
+                putMm(0, entry, "make1", 0.8);
+                putMm(1, entry, "make2", 2.6);
+                putMm(2, entry, "break1", 2.6);
+                putMm(3, entry, "break2", 0.8);
+                const QJsonArray actions = entry.value(QStringLiteral("actions")).toArray();
+                for (int i = 0; i < 4; ++i) {
+                    dks[off + 4 + i * 2] = 0;
+                    dks[off + 5 + i * 2] = static_cast<char>(qBound(0, i < actions.size() ? actions.at(i).toInt() : 0, 255));
                 }
-                dks[off + 12 + st] = static_cast<char>(bits);
+                const QJsonArray stages = entry.value(QStringLiteral("stages")).toArray();
+                for (int st = 0; st < 4; ++st) {
+                    const QJsonArray row = st < stages.size() ? stages.at(st).toArray() : QJsonArray {};
+                    quint8 bits = 0;
+                    for (int act = 0; act < 4; ++act) {
+                        const QString mode = act < row.size() ? row.at(act).toString() : QStringLiteral("off");
+                        if (mode == QStringLiteral("tap"))
+                            bits |= (1 << act);
+                        else if (mode == QStringLiteral("hold"))
+                            bits |= (1 << (act + 4));
+                    }
+                    dks[off + 12 + st] = static_cast<char>(bits);
+                }
+            };
+
+            const QJsonArray table = params.value(QStringLiteral("entries")).toArray();
+            if (!table.isEmpty()) {
+                if (table.size() != 64) {
+                    if (errorCode)
+                        *errorCode = QStringLiteral("invalid_params");
+                    if (errorMessage)
+                        *errorMessage = QStringLiteral("entries must contain 64 objects");
+                    return {};
+                }
+                for (int slot = 0; slot < 64; ++slot)
+                    writeEntry(slot, table.at(slot).toObject());
+            } else {
+                const int slot = params.value(QStringLiteral("slot")).toInt(-1);
+                if (slot < 0 || slot >= 64) {
+                    if (errorCode)
+                        *errorCode = QStringLiteral("invalid_params");
+                    if (errorMessage)
+                        *errorMessage = QStringLiteral("DKS slot 0..63 is required");
+                    return {};
+                }
+                writeEntry(slot, params.value(QStringLiteral("entry")).toObject());
             }
             const HidReply write = writeWithRetry(proto::SetDks, 1024, dks);
             if (!write.ok()) {
@@ -1496,6 +1675,33 @@ QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QSt
         }
         m_timer.start(30000);
         return {{QStringLiteral("ok"), true}, {QStringLiteral("bytes"), blocks.size()}};
+    }
+
+    if (method == QStringLiteral("device.reset")) {
+        const int scope = params.value(QStringLiteral("scope")).toInt(255);
+        if (scope != 1 && scope != 2 && scope != 4 && scope != 5 && scope != 255) {
+            if (errorCode)
+                *errorCode = QStringLiteral("invalid_params");
+            if (errorMessage)
+                *errorMessage = QStringLiteral("scope must be 1, 2, 4, 5 or 255");
+            return {};
+        }
+        if (!m_transport.isOpen()) {
+            if (errorCode)
+                *errorCode = QStringLiteral("no_device");
+            if (errorMessage)
+                *errorMessage = QStringLiteral("device is not connected");
+            return {};
+        }
+        QString error;
+        if (!m_transport.factoryReset(static_cast<quint8>(scope), &error)) {
+            if (errorCode)
+                *errorCode = QStringLiteral("device_error");
+            if (errorMessage)
+                *errorMessage = error;
+            return {};
+        }
+        return {{QStringLiteral("ok"), true}, {QStringLiteral("scope"), scope}};
     }
 
     if (method == QStringLiteral("device.refresh")) {

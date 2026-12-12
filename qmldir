@@ -3,6 +3,7 @@ module caelestia.io.type84
 singleton AppSettings 1.0 AppSettings.qml
 singleton Colours 1.0 Colours.qml
 singleton DaemonClient 1.0 DaemonClient.qml
+singleton ProfileStore 1.0 ProfileStore.qml
 CsButton 1.0 CsButton.qml
 CsComboBox 1.0 CsComboBox.qml
 CsDialog 1.0 CsDialog.qml
@@ -24,9 +25,9 @@ PageAdvanced 1.0 PageAdvanced.qml
 PageKeys 1.0 PageKeys.qml
 PageLighting 1.0 PageLighting.qml
 PageMacros 1.0 PageMacros.qml
-PagePerformance 1.0 PagePerformance.qml
 PageScroll 1.0 PageScroll.qml
 PageSettings 1.0 PageSettings.qml
+PageSwitches 1.0 PageSwitches.qml
 SectionHeader 1.0 SectionHeader.qml
 SettingRow 1.0 SettingRow.qml
 Version 1.0 Version.qml

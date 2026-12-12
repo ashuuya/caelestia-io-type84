@@ -123,6 +123,8 @@ for (var i = 0; i < all.length; ++i)
 var wasd = [34, 49, 50, 51];
 var numbers = [17, 18, 19, 20, 21, 22, 23, 24, 25, 26];
 var modifiers = [32, 48, 64, 75, 80, 81, 82, 84, 87];
+var allSlots = all.map(function (k) { return k.slot; });
+var fRow = all.filter(function (k) { return k.fn; }).map(function (k) { return k.slot; });
 
 var switchNames = {
     0: "Стандартный магнитный свитч",

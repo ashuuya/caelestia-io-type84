@@ -26,11 +26,11 @@ FloatingWindow {
     readonly property var navItems: {
         I18n.language;
         return [
-            { id: "performance", icon: "speed", label: I18n.t("nav.performance"), description: I18n.t("nav.performance.desc") },
-            { id: "keys", icon: "keyboard", label: I18n.t("nav.keys"), description: I18n.t("nav.keys.desc") },
-            { id: "lighting", icon: "lightbulb", label: I18n.t("nav.lighting"), description: I18n.t("nav.lighting.desc") },
+            { id: "switches", icon: "speed", label: I18n.t("nav.switches"), description: I18n.t("nav.switches.desc") },
             { id: "advanced", icon: "tune", label: I18n.t("nav.advanced"), description: I18n.t("nav.advanced.desc") },
-            { id: "macros", icon: "bolt", label: I18n.t("nav.macros"), description: I18n.t("nav.macros.desc") }
+            { id: "keys", icon: "keyboard", label: I18n.t("nav.keys"), description: I18n.t("nav.keys.desc") },
+            { id: "macros", icon: "bolt", label: I18n.t("nav.macros"), description: I18n.t("nav.macros.desc") },
+            { id: "lighting", icon: "lightbulb", label: I18n.t("nav.lighting"), description: I18n.t("nav.lighting.desc") }
         ];
     }
 
@@ -254,7 +254,11 @@ FloatingWindow {
             Layout.alignment: Qt.AlignHCenter
             selectedSlots: AppSettings.selection
             calibrationStatus: DaemonClient.calibration.active ? (DaemonClient.calibration.statuses || ({})) : ({})
+            subLabels: pageLoader.item && pageLoader.item.deckSubLabels ? pageLoader.item.deckSubLabels : ({})
+            subTones: pageLoader.item && pageLoader.item.deckSubTones ? pageLoader.item.deckSubTones : ({})
+            keyColors: pageLoader.item && pageLoader.item.deckColors ? pageLoader.item.deckColors : ({})
             onActivationRequested: (slot, additive) => win.selectSlot(slot, additive)
+            onPresetRequested: slots => AppSettings.selection = slots.slice()
         }
 
         Loader {
@@ -264,14 +268,14 @@ FloatingWindow {
             Layout.fillHeight: true
             clip: true
 
-            sourceComponent: AppSettings.page === "keys" ? keysPage : AppSettings.page === "lighting" ? lightingPage : AppSettings.page === "advanced" ? advancedPage : AppSettings.page === "macros" ? macrosPage : AppSettings.page === "settings" ? settingsPage : performancePage
+            sourceComponent: AppSettings.page === "advanced" ? advancedPage : AppSettings.page === "keys" ? keysPage : AppSettings.page === "macros" ? macrosPage : AppSettings.page === "lighting" ? lightingPage : AppSettings.page === "settings" ? settingsPage : switchesPage
         }
     }
 
     Component {
-        id: performancePage
+        id: switchesPage
 
-        PagePerformance {}
+        PageSwitches {}
     }
 
     Component {
@@ -298,7 +302,9 @@ FloatingWindow {
     Component {
         id: macrosPage
 
-        PageMacros {}
+        PageMacros {
+            selection: AppSettings.selection
+        }
     }
 
     Component {

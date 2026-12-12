@@ -17,7 +17,7 @@ Singleton {
     readonly property string configPath: `${root.configDir}/ui.json`
 
     property string language: "ru"
-    property string page: "performance"
+    property string page: "switches"
     property bool fnLayer: false
     property var selection: Keymap.wasd.slice()
     property int musicMode: 13
@@ -36,7 +36,7 @@ Singleton {
             if (data.language === "ru" || data.language === "en")
                 root.language = data.language;
             if (typeof data.page === "string")
-                root.page = data.page;
+                root.page = data.page === "performance" ? "switches" : data.page;
             if (typeof data.fnLayer === "boolean")
                 root.fnLayer = data.fnLayer;
             if (Array.isArray(data.selection))

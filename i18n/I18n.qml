@@ -23,7 +23,7 @@ QtObject {
         en: En.strings
     })
 
-    function t(key, a, b) {
+    function t(key, a, b, c) {
         let text = root.tables[root.language] && root.tables[root.language][key] !== undefined ? root.tables[root.language][key] : root.tables.ru[key];
         if (text === undefined)
             return key;
@@ -31,6 +31,8 @@ QtObject {
             text = text.replace("%1", a);
         if (b !== undefined)
             text = text.replace("%2", b);
+        if (c !== undefined)
+            text = text.replace("%3", c);
         return text;
     }
 

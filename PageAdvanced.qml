@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Advanced page: dead zones, stability, key delay and special bindings are
-// written straight to the device. Calibration V2 starts and stops explicitly.
+// Advanced page: dynamic keystroke (DKS) and special bindings — SOCD,
+// Rapid Snap, tap-hold and toggle — written straight to the device.
 
 import QtQuick
 import QtQuick.Layouts
@@ -13,31 +13,15 @@ PageScroll {
     id: root
 
     property var selection: []
-    property var rtEntries: []
-    property bool rtLoading: false
     property var dksEntries: []
     property var keyBindings: []
     property int action1Hid: 0
     property int action2Hid: 0
     property var stages: [["hold", "off", "off", "off"], ["off", "hold", "hold", "off"], ["off", "off", "off", "off"], ["off", "off", "off", "off"]]
 
-    readonly property var game: DaemonClient.status.game || ({})
-    readonly property var device: DaemonClient.status.device || ({})
     readonly property var first: root.selection.length === 1 ? Keymap.bySlot[root.selection[0]] : null
-    readonly property var axis: root.first && root.rtEntries[root.first.slot] ? root.rtEntries[root.first.slot] : null
     readonly property bool live: DaemonClient.status.connected === true && DaemonClient.status.sleeping !== true
-    readonly property var calibration: DaemonClient.calibration || ({ active: false })
-    readonly property bool calibrating: root.calibration.active === true
-    readonly property bool simulating: root.calibration.simulation === true
-    readonly property int calibrationDone: root.calibration.done || 0
-    readonly property int calibrationTotal: root.calibration.total || 0
-    readonly property int calibrationInProgress: root.calibration.inProgress || 0
-    readonly property int calibrationWaiting: root.calibration.waiting || 0
-    readonly property int calibrationSamples: root.calibration.samples || 0
-    property string requestError: ""
-    readonly property string calibrationError: root.calibration.error || root.requestError
     readonly property string dash: I18n.t("common.notAvailable")
-    readonly property var zoneStops: [0, 1]
     readonly property int dksIndex: {
         const binding = root.first ? root.keyBindings[root.first.slot] : null;
         return binding && binding[0] === 8 ? binding[1] : root.first ? root.first.slot % 64 : 0;
@@ -81,6 +65,7 @@ PageScroll {
     property int specialHid2: 0
     property int specialSocdMode: 1
     property int specialHoldMs: 200
+    property string requestError: ""
 
     readonly property var specialKeyOptions: {
         const hids = [4, 7, 26, 22, 44, 224, 225, 226, 227, 228, 229, 230, 43, 40, 41, 80, 81, 82, 79, 30, 31, 32, 33];
@@ -90,55 +75,22 @@ PageScroll {
         });
     }
 
-    property real pendingTop: 0
-    property real pendingBottom: 0
-    property real pendingTrigger: 0
-    property real pendingPressRt: 0
-    property real pendingReleaseRt: 0
-
-    function percent(value) {
-        return value === undefined ? root.dash : `${Math.round(value * 100)} ${I18n.t("unit.percent")}`;
-    }
-
-    function loadRt(): void {
-        root.rtLoading = true;
-        DaemonClient.request("rt.get", {}, result => {
-            root.rtLoading = false;
-            if (result && result.entries)
-                root.rtEntries = result.entries;
-        });
-    }
-
-    function writeRt(patch, control, previous): void {
-        if (!root.first)
-            return;
-        const request = { slot: root.first.slot };
-        for (const key in patch)
-            request[key] = patch[key];
-        DaemonClient.request("rt.set", request, result => {
-            if (result && result.entries)
-                root.rtEntries = result.entries;
-            else if (control) {
-                if (control.shown !== undefined)
-                    control.shown = previous;
-                else
-                    control.value = previous;
-            }
-        });
-    }
-
     function defaultStages(): var {
         return [["hold", "off", "off", "off"], ["off", "hold", "hold", "off"], ["off", "off", "off", "off"], ["off", "off", "off", "off"]];
     }
 
     function loadDks(): void {
         DaemonClient.request("keys.get", { fn: false }, result => {
+            if (!root)
+                return;
             if (result && result.bindings) {
                 root.keyBindings = result.bindings;
                 root.syncDks();
             }
         });
         DaemonClient.request("dks.get", {}, result => {
+            if (!root)
+                return;
             if (result && result.entries) {
                 root.dksEntries = result.entries;
                 root.syncDks();
@@ -204,15 +156,6 @@ PageScroll {
         });
     }
 
-    function writeZone(name, value, control): void {
-        const patch = {};
-        patch[name] = value;
-        DaemonClient.request("game.set", patch, result => {
-            if (!result)
-                control.value = root.game[name];
-        });
-    }
-
     function syncSpecial(): void {
         if (!root.first) {
             root.specialType = 0;
@@ -245,22 +188,9 @@ PageScroll {
         }
     }
 
-    function assignSpecial(): void {
-        if (!root.first || !root.specialHid1)
+    function assignBinding(binding): void {
+        if (!root.first)
             return;
-        let binding = [0, 0, 0, 0];
-        if (root.specialType === 11) {
-            binding = [11, root.specialSocdMode, root.specialHid1, root.specialHid2];
-        } else if (root.specialType === 12) {
-            binding = [12, 0, root.specialHid1, root.specialHid2];
-        } else if (root.specialType === 9) {
-            const ticks = Math.max(5, Math.min(250, Math.round(root.specialHoldMs / 10)));
-            binding = [9, root.specialHid1, root.specialHid2, ticks];
-        } else if (root.specialType === 10) {
-            binding = [10, root.specialHid1, 0, 0];
-        } else {
-            return;
-        }
         DaemonClient.request("keys.set", { slot: root.first.slot, binding: binding }, result => {
             if (result && result.bindings) {
                 root.keyBindings = result.bindings;
@@ -269,262 +199,56 @@ PageScroll {
         });
     }
 
+    function assignSpecial(): void {
+        if (!root.first || !root.specialHid1)
+            return;
+        if (root.specialType === 11)
+            root.assignBinding([11, root.specialSocdMode, root.specialHid1, root.specialHid2]);
+        else if (root.specialType === 12)
+            root.assignBinding([12, 0, root.specialHid1, root.specialHid2]);
+        else if (root.specialType === 9)
+            root.assignBinding([9, root.specialHid1, root.specialHid2, Math.max(5, Math.min(250, Math.round(root.specialHoldMs / 10)))]);
+        else if (root.specialType === 10)
+            root.assignBinding([10, root.specialHid1, 0, 0]);
+    }
+
     function clearSpecial(): void {
-        if (!root.first)
+        root.assignBinding([0, 0, 0, 0]);
+    }
+
+    // SOCD and Rapid Snap link a pair: both keys point at each other.
+    function linkPair(type): void {
+        if (root.selection.length !== 2)
             return;
-        DaemonClient.request("keys.set", { slot: root.first.slot, binding: [0, 0, 0, 0] }, result => {
-            if (result && result.bindings) {
-                root.keyBindings = result.bindings;
-                root.syncDks();
+        const a = Keymap.bySlot[root.selection[0]];
+        const b = Keymap.bySlot[root.selection[1]];
+        if (!a || !b)
+            return;
+        root.requestError = "";
+        const first = type === 11 ? [11, root.specialSocdMode, b.hid, a.hid] : [12, 0, b.hid, a.hid];
+        const second = type === 11 ? [11, root.specialSocdMode, a.hid, b.hid] : [12, 0, a.hid, b.hid];
+        DaemonClient.request("keys.set", { slot: a.slot, binding: first }, result => {
+            if (!result || !result.bindings) {
+                root.requestError = DaemonClient.lastError;
+                return;
             }
+            DaemonClient.request("keys.set", { slot: b.slot, binding: second }, answer => {
+                if (!answer || !answer.bindings) {
+                    root.requestError = DaemonClient.lastError;
+                    return;
+                }
+                root.keyBindings = answer.bindings;
+                root.syncDks();
+            });
         });
     }
 
-    function toggleCalibration(): void {
-        if (!root.live)
-            return;
-        root.requestError = "";
-        const method = root.calibrating ? "calibration.cancel" : "calibration.start";
-        DaemonClient.request(method, {}, result => {
-            if (!result)
-                root.requestError = DaemonClient.lastError;
-        });
-    }
-
-    function toggleSimulation(): void {
-        if (!root.live)
-            return;
-        root.requestError = "";
-        DaemonClient.request("calibration.simulation", { enabled: !root.simulating }, result => {
-            if (!result)
-                root.requestError = DaemonClient.lastError;
-        });
-    }
-
-    Timer {
-        id: topTimer
-
-        interval: 250
-        onTriggered: root.writeZone("topDeadzone", root.pendingTop, topSlider)
-    }
-
-    Timer {
-        id: bottomTimer
-
-        interval: 250
-        onTriggered: root.writeZone("bottomDeadzone", root.pendingBottom, bottomSlider)
-    }
-
-    Timer {
-        id: triggerTimer
-
-        interval: 250
-        onTriggered: root.writeRt({ trigger: root.pendingTrigger })
-    }
-
-    Timer {
-        id: pressTimer
-
-        interval: 250
-        onTriggered: root.writeRt({ pressRt: root.pendingPressRt })
-    }
-
-    Timer {
-        id: releaseTimer
-
-        interval: 250
-        onTriggered: root.writeRt({ releaseRt: root.pendingReleaseRt })
-    }
-
-    Component.onCompleted: {
-        root.loadRt();
-        root.loadDks();
-    }
-
+    Component.onCompleted: root.loadDks()
     onFirstChanged: root.syncDks()
 
     SectionHeader {
-        text: I18n.t("adv.title")
-        first: true
-    }
-
-    SettingRow {
-        label: I18n.t("adv.topDeadzone")
-        description: I18n.t("adv.topDeadzone.desc")
-        first: true
-
-        CsSlider {
-            id: topSlider
-
-            implicitWidth: Tokens.font.body.medium.pointSize * 14
-            stops: root.zoneStops
-            value: root.game.topDeadzone ?? 0
-            integerStops: false
-            valueText: `${Math.round(value * 100)}`
-            enabled: root.live
-            onMoved: value => {
-                root.pendingTop = value;
-                topTimer.restart();
-            }
-        }
-    }
-
-    SettingRow {
-        label: I18n.t("adv.bottomDeadzone")
-        description: I18n.t("adv.bottomDeadzone.desc")
-
-        CsSlider {
-            id: bottomSlider
-
-            implicitWidth: Tokens.font.body.medium.pointSize * 14
-            stops: root.zoneStops
-            value: root.game.bottomDeadzone ?? 0
-            integerStops: false
-            valueText: `${Math.round(value * 100)}`
-            enabled: root.live
-            onMoved: value => {
-                root.pendingBottom = value;
-                bottomTimer.restart();
-            }
-        }
-    }
-
-    SettingRow {
-        label: I18n.t("adv.stability")
-        description: I18n.t("adv.stability.desc")
-
-        CsSwitch {
-            id: stabilitySwitch
-
-            checked: root.game.stability !== undefined && root.game.stability !== 0
-            enabled: root.live
-            onToggled: value => DaemonClient.request("game.set", { stability: value }, result => {
-                if (!result)
-                    stabilitySwitch.shown = !value;
-            })
-        }
-    }
-
-    SettingRow {
-        label: I18n.t("adv.keyDelay")
-        description: I18n.t("adv.keyDelay.desc")
-
-        CsScrollField {
-            id: delayBox
-
-            options: Array.from({ length: 21 }, (_, ms) => ({ value: String(ms), text: `${ms} ${I18n.t("unit.ms")}` }))
-            value: String(root.game.keyDelay ?? "")
-            enabled: root.live
-            onSelected: value => DaemonClient.request("game.set", { keyDelay: Number(value) }, result => {})
-
-        }
-    }
-
-    SectionHeader {
-        text: I18n.t("adv.rtTitle")
-        Layout.topMargin: Tokens.spacing.large
-    }
-
-    SettingRow {
-        label: I18n.t("adv.trigger")
-        description: root.rtLoading ? I18n.t("keys.loading") : I18n.t("adv.trigger.desc")
-        first: true
-
-        CsSlider {
-            id: triggerSlider
-
-            implicitWidth: Tokens.font.body.medium.pointSize * 14
-            stops: [0, 4]
-            integerStops: false
-            value: root.axis ? root.axis.trigger : 0
-            valueText: Number(value).toFixed(2)
-            enabled: root.live && root.first !== null
-            onMoved: value => {
-                root.pendingTrigger = value;
-                triggerTimer.restart();
-            }
-        }
-    }
-
-    SettingRow {
-        label: I18n.t("adv.pressRt")
-        description: I18n.t("adv.pressRt.desc")
-
-        CsSlider {
-            id: pressSlider
-
-            implicitWidth: Tokens.font.body.medium.pointSize * 14
-            stops: [0, 4]
-            integerStops: false
-            value: root.axis ? root.axis.pressRt : 0
-            valueText: Number(value).toFixed(2)
-            enabled: root.live && root.first !== null
-            onMoved: value => {
-                root.pendingPressRt = value;
-                pressTimer.restart();
-            }
-        }
-    }
-
-    SettingRow {
-        label: I18n.t("adv.releaseRt")
-        description: I18n.t("adv.releaseRt.desc")
-
-        CsSlider {
-            id: releaseSlider
-
-            implicitWidth: Tokens.font.body.medium.pointSize * 14
-            stops: [0, 4]
-            integerStops: false
-            value: root.axis ? root.axis.releaseRt : 0
-            valueText: Number(value).toFixed(2)
-            enabled: root.live && root.first !== null
-            onMoved: value => {
-                root.pendingReleaseRt = value;
-                releaseTimer.restart();
-            }
-        }
-    }
-
-    SettingRow {
-        label: I18n.t("adv.wholeFast")
-        description: I18n.t("adv.wholeFast.desc")
-
-        CsSwitch {
-            id: wholeFastSwitch
-
-            checked: root.axis ? root.axis.wholeFast : false
-            enabled: root.live && root.first !== null
-            onToggled: value => root.writeRt({ wholeFast: value }, wholeFastSwitch, !value)
-        }
-    }
-
-    SettingRow {
-        label: I18n.t("adv.rampage")
-        description: I18n.t("adv.rampage.desc")
-        last: true
-
-        CsSwitch {
-            id: rampageSwitch
-
-            checked: root.axis ? root.axis.rampage : false
-            enabled: root.live && root.first !== null
-            onToggled: value => root.writeRt({ rampage: value }, rampageSwitch, !value)
-        }
-    }
-
-    Text {
-        Layout.fillWidth: true
-        Layout.topMargin: Tokens.spacing.medium
-        text: root.first ? I18n.t("adv.rtNote") : I18n.t("adv.rtNoKey")
-        color: Colours.colours.onSurfaceVariant
-        font: Tokens.font.body.small
-        wrapMode: Text.WordWrap
-    }
-
-    SectionHeader {
         text: I18n.t("adv.dksTitle")
-        Layout.topMargin: Tokens.spacing.large
+        first: true
     }
 
     SettingRow {
@@ -774,103 +498,68 @@ PageScroll {
         wrapMode: Text.WordWrap
     }
 
-    SettingRow {
-        label: I18n.t("adv.axisInfo")
-        description: I18n.t("perf.readOnlyNote")
-
-        Text {
-            text: root.device.axisInfo !== undefined ? String(root.device.axisInfo) : root.dash
-            color: Colours.colours.onSurfaceVariant
-            font: Tokens.font.body.medium
-        }
-    }
-
-    SettingRow {
-        label: I18n.t("adv.rtPrecision")
-        description: I18n.t("adv.unavailable")
-
-        Text {
-            text: root.device.rtPrecision !== undefined ? String(root.device.rtPrecision) : root.dash
-            color: Colours.colours.onSurfaceVariant
-            font: Tokens.font.body.medium
-        }
-    }
-
-    SettingRow {
-        label: I18n.t("adv.calibration")
-        description: root.calibrating ? I18n.t("adv.calibration.progress").arg(root.calibrationDone).arg(root.calibrationTotal) : I18n.t("adv.calibration.desc")
-        last: true
-
-        RowLayout {
-            spacing: Tokens.spacing.medium
-
-            ColumnLayout {
-                visible: root.calibrating
-                Layout.preferredWidth: 340
-                spacing: Tokens.spacing.extraSmall
-
-                CsProgressBar {
-                    Layout.fillWidth: true
-                    value: root.calibrationTotal > 0 ? root.calibrationDone / root.calibrationTotal : 0
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    text: I18n.t("adv.calibration.counts").arg(root.calibrationInProgress).arg(root.calibrationWaiting).arg(root.calibrationSamples)
-                    color: Colours.colours.onSurfaceVariant
-                    font: Tokens.font.label.small
-                    elide: Text.ElideRight
-                }
-            }
-
-            CsButton {
-                text: root.calibrating ? I18n.t("adv.calibration.stop") : I18n.t("adv.calibration.start")
-                primary: !root.calibrating
-                tonal: root.calibrating
-                enabled: root.live
-                onClicked: root.toggleCalibration()
-            }
-
-            CsButton {
-                text: root.simulating ? I18n.t("adv.calibration.simStop") : I18n.t("adv.calibration.simStart")
-                tonal: true
-                enabled: root.live
-                onClicked: root.toggleSimulation()
-            }
-        }
+    SectionHeader {
+        text: I18n.t("adv.pairTitle")
+        Layout.topMargin: Tokens.spacing.large
     }
 
     Rectangle {
         Layout.fillWidth: true
-        Layout.topMargin: Tokens.spacing.large
-        implicitHeight: note.implicitHeight + Tokens.padding.medium * 2
+        implicitHeight: pairColumn.implicitHeight + Tokens.padding.medium * 2
         radius: Tokens.rounding.large
         color: Colours.layer(Colours.colours.surfaceContainerHigh, 1)
 
-        RowLayout {
-            id: note
+        ColumnLayout {
+            id: pairColumn
 
             anchors.fill: parent
             anchors.margins: Tokens.padding.medium
             spacing: Tokens.spacing.small
 
-            CsIcon {
-                text: "science"
-                color: Colours.colours.primary
-                fontStyle: Tokens.font.icon.small
-                Layout.alignment: Qt.AlignTop
-            }
-
             Text {
                 Layout.fillWidth: true
-                text: root.calibrationError !== "" ? `${I18n.t("adv.calibration.failed")}: ${root.calibrationError}`
-                                                   : root.simulating ? I18n.t("adv.calibration.simHint")
-                                                                     : root.calibrating ? I18n.t("adv.calibration.press")
-                                                                                        : I18n.t("adv.calibration.warning")
-                color: root.calibrationError !== "" ? Colours.colours.error : Colours.colours.onSurfaceVariant
+                text: I18n.t("adv.pairHint", root.selection.length)
+                color: Colours.colours.onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }
+
+            CsComboBox {
+                Layout.fillWidth: true
+                visible: root.selection.length === 2
+                options: root.socdModeOptions
+                value: String(root.specialSocdMode)
+                enabled: root.live
+                onSelected: value => root.specialSocdMode = Number(value)
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+
+                CsButton {
+                    text: I18n.t("adv.pairSocd")
+                    primary: true
+                    enabled: root.live && root.selection.length === 2
+                    onClicked: root.linkPair(11)
+                }
+
+                CsButton {
+                    text: I18n.t("adv.pairSnap")
+                    tonal: true
+                    enabled: root.live && root.selection.length === 2
+                    onClicked: root.linkPair(12)
+                }
+            }
         }
+    }
+
+    Text {
+        Layout.fillWidth: true
+        Layout.topMargin: Tokens.spacing.medium
+        text: root.requestError
+        visible: root.requestError !== ""
+        color: Colours.colours.error
+        font: Tokens.font.body.small
+        wrapMode: Text.WordWrap
     }
 }

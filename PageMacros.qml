@@ -16,15 +16,76 @@ PageScroll {
     property var macros: []
     property int selected: 0
     property var steps: []
+    property var selection: []
     property bool recording: false
     property bool dirty: false
     property bool loading: false
     property bool saving: false
     property string error: ""
+    property string message: ""
     property real lastEventMs: 0
+    property int addKeyIndex: 0
+    property string delayText: "25"
+    property int playbackMode: 0
 
     readonly property int recordedCount: root.macros.filter(item => item.steps && item.steps.length > 0).length
     readonly property bool live: DaemonClient.status.connected === true && DaemonClient.status.sleeping !== true
+    readonly property var keyOptions: {
+        const seen = {};
+        const list = [];
+        for (const key of Keymap.all) {
+            if (seen[key.hid])
+                continue;
+            seen[key.hid] = true;
+            list.push({ value: String(list.length), text: key.label, hid: key.hid });
+        }
+        return list;
+    }
+    readonly property var playbackOptions: [
+        { value: "0", text: I18n.t("macro.playback.once") },
+        { value: "1", text: I18n.t("macro.playback.hold") },
+        { value: "2", text: I18n.t("macro.playback.toggle") }
+    ]
+    readonly property int memoryUsed: {
+        let used = 0;
+        for (let i = 0; i < 16; ++i)
+            used += sizeOf(i === root.selected ? root.steps : (root.macros[i] && root.macros[i].steps ? root.macros[i].steps : []));
+        return used;
+    }
+
+    function sizeOf(list): int {
+        return list && list.length > 0 ? 4 + list.length * 4 : 0;
+    }
+
+    function addClick(): void {
+        const delay = Math.max(1, Math.min(5000, parseInt(root.delayText) || 25));
+        const code = Number(root.keyOptions[root.addKeyIndex].hid);
+        root.steps = root.steps.concat([{ code: code, press: true, mouse: false, delay: delay }, { code: code, press: false, mouse: false, delay: delay }]);
+        root.dirty = true;
+    }
+
+    function bindToKey(): void {
+        root.message = "";
+        if (root.steps.length === 0) {
+            root.message = I18n.t("macro.emptyStep");
+            return;
+        }
+        const slots = root.selection.filter(slot => slot !== 85);
+        if (slots.length === 0) {
+            root.message = I18n.t("macro.noSelection");
+            return;
+        }
+        const p2 = root.playbackMode === 1 ? 254 : root.playbackMode === 2 ? 255 : 1;
+        const binding = [8, root.selected, p2, root.playbackMode];
+        root.save(() => {
+            let left = slots.length;
+            for (const slot of slots)
+                DaemonClient.request("keys.set", { slot: slot, binding: binding }, result => {
+                    if (--left === 0)
+                        root.message = result && result.bindings ? I18n.t("macro.bound", root.selected + 1) : (DaemonClient.lastError || I18n.t("macro.failed"));
+                });
+        });
+    }
 
     function load(): void {
         root.loading = true;
@@ -118,7 +179,7 @@ PageScroll {
 
     function keyLabel(step): string {
         if (step.mouse)
-            return I18n.t("macro.mouse").arg(step.code);
+            return I18n.t("macro.mouse", step.code);
         const key = Keymap.all.find(item => item.hid === step.code);
         return key ? key.label : `HID ${step.code}`;
     }
@@ -151,10 +212,20 @@ PageScroll {
         description: I18n.t("macro.desc")
         first: true
 
-        Text {
-            text: I18n.t("macro.recordedCount").arg(root.recordedCount)
-            color: Colours.colours.onSurfaceVariant
-            font: Tokens.font.body.medium
+        RowLayout {
+            spacing: Tokens.spacing.small
+
+            Text {
+                text: I18n.t("macro.recordedCount", root.recordedCount)
+                color: Colours.colours.onSurfaceVariant
+                font: Tokens.font.body.medium
+            }
+
+            Text {
+                text: I18n.t("macro.memory", root.memoryUsed, 512)
+                color: root.memoryUsed > 512 ? Colours.colours.error : Colours.colours.onSurfaceVariant
+                font: Tokens.font.body.medium
+            }
         }
     }
 
@@ -233,8 +304,51 @@ PageScroll {
     }
 
     SettingRow {
-        label: I18n.t("macro.slot").arg(root.selected + 1)
-        description: root.steps.length > 0 ? I18n.t("macro.stepCount").arg(root.steps.length) : (root.recording ? I18n.t("macro.recording") : I18n.t("macro.empty"))
+        label: I18n.t("macro.addTitle")
+        description: I18n.t("macro.addDesc")
+        first: true
+
+        RowLayout {
+            spacing: Tokens.spacing.small
+
+            CsComboBox {
+                options: root.keyOptions
+                value: String(root.addKeyIndex)
+                enabled: root.live && !root.recording
+                onSelected: value => root.addKeyIndex = Number(value)
+            }
+
+            CsTextField {
+                implicitWidth: Tokens.font.body.medium.pointSize * 6
+                placeholder: I18n.t("macro.delayLabel")
+                text: root.delayText
+                readOnly: root.recording
+                notch: Colours.layer(Colours.colours.surfaceContainerLow, 1)
+                onTextChanged: root.delayText = text
+            }
+
+            CsButton {
+                text: I18n.t("macro.addClick")
+                tonal: true
+                enabled: root.live && !root.recording
+                onClicked: root.addClick()
+            }
+
+            CsButton {
+                text: I18n.t("macro.clearSlot")
+                flat: true
+                enabled: root.steps.length > 0 && !root.recording
+                onClicked: {
+                    root.steps = [];
+                    root.dirty = true;
+                }
+            }
+        }
+    }
+
+    SettingRow {
+        label: I18n.t("macro.slot", root.selected + 1)
+        description: root.steps.length > 0 ? I18n.t("macro.stepCount", root.steps.length) : (root.recording ? I18n.t("macro.recording") : I18n.t("macro.empty"))
         first: true
         last: root.steps.length === 0
 
@@ -255,15 +369,27 @@ PageScroll {
                 enabled: root.dirty && !root.recording && !root.saving
                 onClicked: root.save()
             }
+        }
+    }
+
+    SettingRow {
+        label: I18n.t("macro.playbackTitle")
+        description: root.message !== "" ? root.message : I18n.t("macro.playback.desc")
+
+        RowLayout {
+            spacing: Tokens.spacing.small
+
+            CsComboBox {
+                options: root.playbackOptions
+                value: String(root.playbackMode)
+                onSelected: value => root.playbackMode = Number(value)
+            }
 
             CsButton {
-                text: I18n.t("macro.clear")
-                flat: true
-                enabled: root.steps.length > 0 && !root.recording
-                onClicked: {
-                    root.steps = [];
-                    root.dirty = true;
-                }
+                text: I18n.t("macro.bind")
+                primary: true
+                enabled: root.live && !root.loading && !root.saving
+                onClicked: root.bindToKey()
             }
         }
     }
@@ -328,7 +454,7 @@ PageScroll {
                         }
 
                         Text {
-                            text: I18n.t("macro.delay").arg(modelData.delay)
+                            text: I18n.t("macro.delay", modelData.delay)
                             color: Colours.colours.onSurfaceVariant
                             font: Tokens.font.label.small
                         }

@@ -63,6 +63,7 @@ private:
     int m_calibrationLastSlot = -1;
     int m_calibrationLastStatus = -1;
     QMap<int, int> m_calibrationStatus;
+    QMap<int, double> m_calibrationStroke;
     QString m_calibrationError;
     bool m_publishedConnected = false;
     QString m_error;

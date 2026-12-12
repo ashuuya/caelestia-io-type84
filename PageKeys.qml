@@ -17,6 +17,7 @@ PageScroll {
     property var selection: []
     property bool fnLayer: false
     property var bindings: []
+    property var defaults: []
     property var macros: []
     property bool loading: false
     property int keyHid: 4
@@ -25,10 +26,43 @@ PageScroll {
     property string mouseValue: ""
     property string funcValue: ""
     property string macroValue: ""
+    property string message: ""
 
     readonly property var first: root.selection.length === 1 ? Keymap.bySlot[root.selection[0]] : null
     readonly property var binding: root.first && root.bindings[root.first.slot] ? root.bindings[root.first.slot] : null
     readonly property string dash: I18n.t("common.notAvailable")
+    readonly property bool hasSelection: root.selection.length > 0
+
+    readonly property var deckSubLabels: {
+        const out = {};
+        if (root.bindings.length === 0)
+            return out;
+        for (let i = 0; i < Keymap.all.length; ++i) {
+            const key = Keymap.all[i];
+            if (root.fnLayer && key.fn) {
+                out[key.slot] = I18n.t("keys.locked");
+                continue;
+            }
+            if (root.isFactory(root.bindings[key.slot], key))
+                continue;
+            const short = Assign.badge(root.bindings[key.slot], I18n.language);
+            if (short !== "")
+                out[key.slot] = short;
+        }
+        return out;
+    }
+
+    readonly property var deckSubTones: {
+        const out = {};
+        for (let i = 0; i < Keymap.all.length; ++i) {
+            const key = Keymap.all[i];
+            if (root.fnLayer && key.fn)
+                out[key.slot] = "muted";
+            else if (!root.isFactory(root.bindings[key.slot], key))
+                out[key.slot] = "remap";
+        }
+        return out;
+    }
 
     readonly property var hidOptions: {
         I18n.language;
@@ -41,7 +75,7 @@ PageScroll {
         const options = [];
         for (const macro of root.macros) {
             if (macro.steps && macro.steps.length > 0)
-                options.push({ value: String(macro.id), text: I18n.t("keys.binding.macro").arg(macro.id + 1) });
+                options.push({ value: String(macro.id), text: I18n.t("keys.binding.macro", macro.id + 1) });
         }
         return options;
     }
@@ -81,7 +115,7 @@ PageScroll {
             return mods.length > 0 ? `${mods.join(" + ")} + ${key}` : key;
         }
         if (binding[0] === 6)
-            return I18n.t("keys.binding.macro").arg(binding[1] + 1);
+            return I18n.t("keys.binding.macro", binding[1] + 1);
         return I18n.t("keys.binding.special");
     }
 
@@ -97,10 +131,40 @@ PageScroll {
         root.modMask = root.modMask & mask ? root.modMask & ~mask : root.modMask | mask;
     }
 
+    function isFactory(binding, key): bool {
+        if (Assign.isDefault(binding))
+            return true;
+        const factory = root.defaults[key.slot];
+        if (factory)
+            return binding[0] === factory[0] && binding[1] === factory[1] && binding[2] === factory[2] && binding[3] === factory[3];
+        return binding[0] === 2 && binding[1] === 0 && binding[2] === key.hid;
+    }
+
     function applyBinding(value): void {
-        if (!root.first)
+        if (!root.hasSelection)
             return;
-        DaemonClient.request("keys.set", { slot: root.first.slot, binding: value, fn: root.fnLayer }, result => {
+        if (root.bindings.length === 0) {
+            root.load();
+            return;
+        }
+        const bindings = root.bindings.slice();
+        let changed = 0;
+        for (let i = 0; i < root.selection.length; ++i) {
+            const slot = root.selection[i];
+            const key = Keymap.bySlot[slot];
+            if (slot === 85)
+                continue;
+            if (root.fnLayer && key && key.fn)
+                continue;
+            bindings[slot] = value;
+            ++changed;
+        }
+        if (changed === 0) {
+            root.message = I18n.t("keys.protected");
+            return;
+        }
+        root.message = "";
+        DaemonClient.request("keys.set", { bindings: bindings, fn: root.fnLayer }, result => {
             if (result && result.bindings)
                 root.bindings = result.bindings;
         });
@@ -117,6 +181,10 @@ PageScroll {
             if (result && result.macros)
                 root.macros = result.macros;
         });
+        DaemonClient.request("keys.default", { fn: root.fnLayer }, result => {
+            if (result && result.bindings)
+                root.defaults = result.bindings;
+        });
     }
 
     function assign(value): void {
@@ -128,7 +196,7 @@ PageScroll {
     onFnLayerChanged: root.load()
 
     SectionHeader {
-        text: I18n.t("keys.title")
+        text: I18n.t("keys.selectedTitle")
         first: true
     }
 
@@ -186,6 +254,15 @@ PageScroll {
         }
     }
 
+    Text {
+        Layout.fillWidth: true
+        visible: root.message !== ""
+        text: root.message
+        color: Colours.colours.error
+        font: Tokens.font.body.small
+        wrapMode: Text.WordWrap
+    }
+
     SettingRow {
         label: I18n.t("keys.slot")
         description: I18n.t("keys.desc")
@@ -225,14 +302,14 @@ PageScroll {
                     Layout.fillWidth: true
                     options: root.hidOptions
                     value: String(root.keyHid)
-                    enabled: root.first !== null && !root.loading && DaemonClient.status.connected === true
+                    enabled: root.hasSelection && !root.loading && DaemonClient.status.connected === true
                     onSelected: value => root.keyHid = Number(value)
                 }
 
                 CsButton {
                     text: I18n.t("keys.assign")
                     primary: true
-                    enabled: root.first !== null && !root.loading && DaemonClient.status.connected === true
+                    enabled: root.hasSelection && !root.loading && DaemonClient.status.connected === true
                     onClicked: root.applyBinding(Assign.keyboardBinding(root.keyHid, root.modMask))
                 }
             }
@@ -262,14 +339,14 @@ PageScroll {
                 CsButton {
                     text: I18n.t("keys.binding.default")
                     tonal: true
-                    enabled: root.first !== null && DaemonClient.status.connected === true
+                    enabled: root.hasSelection && DaemonClient.status.connected === true
                     onClicked: root.applyBinding([0, 0, 0, 0])
                 }
 
                 CsButton {
                     text: I18n.t("keys.disable")
                     tonal: true
-                    enabled: root.first !== null && DaemonClient.status.connected === true
+                    enabled: root.hasSelection && DaemonClient.status.connected === true
                     onClicked: root.applyBinding(Assign.keyboardBinding(0, 0))
                 }
             }
@@ -287,13 +364,13 @@ PageScroll {
                 implicitWidth: Tokens.font.body.medium.pointSize * 20
                 options: root.consumerOptions
                 value: root.mediaValue
-                enabled: root.first !== null && DaemonClient.status.connected === true
+                enabled: root.hasSelection && DaemonClient.status.connected === true
                 onSelected: value => root.mediaValue = value
             }
 
             CsButton {
                 text: I18n.t("keys.assign")
-                enabled: root.first !== null && root.mediaValue !== "" && DaemonClient.status.connected === true
+                enabled: root.hasSelection && root.mediaValue !== "" && DaemonClient.status.connected === true
                 onClicked: root.applyBinding(Assign.consumerBinding(Number(root.mediaValue)))
             }
         }
@@ -310,13 +387,13 @@ PageScroll {
                 implicitWidth: Tokens.font.body.medium.pointSize * 18
                 options: root.mouseOptions
                 value: root.mouseValue
-                enabled: root.first !== null && DaemonClient.status.connected === true
+                enabled: root.hasSelection && DaemonClient.status.connected === true
                 onSelected: value => root.mouseValue = value
             }
 
             CsButton {
                 text: I18n.t("keys.assign")
-                enabled: root.first !== null && root.mouseValue !== "" && DaemonClient.status.connected === true
+                enabled: root.hasSelection && root.mouseValue !== "" && DaemonClient.status.connected === true
                 onClicked: {
                     const parts = root.mouseValue.split(":");
                     root.applyBinding(Assign.mouseBinding(Number(parts[0]), Number(parts[1])));
@@ -336,13 +413,13 @@ PageScroll {
                 implicitWidth: Tokens.font.body.medium.pointSize * 20
                 options: root.funcOptions
                 value: root.funcValue
-                enabled: root.first !== null && DaemonClient.status.connected === true
+                enabled: root.hasSelection && DaemonClient.status.connected === true
                 onSelected: value => root.funcValue = value
             }
 
             CsButton {
                 text: I18n.t("keys.assign")
-                enabled: root.first !== null && root.funcValue !== "" && DaemonClient.status.connected === true
+                enabled: root.hasSelection && root.funcValue !== "" && DaemonClient.status.connected === true
                 onClicked: root.applyBinding(Assign.funcBinding(Number(root.funcValue)))
             }
         }
@@ -359,13 +436,13 @@ PageScroll {
                 implicitWidth: Tokens.font.body.medium.pointSize * 14
                 options: root.macroOptions
                 value: root.macroValue
-                enabled: root.first !== null && root.macroOptions.length > 0 && DaemonClient.status.connected === true
+                enabled: root.hasSelection && root.macroOptions.length > 0 && DaemonClient.status.connected === true
                 onSelected: value => root.macroValue = value
             }
 
             CsButton {
                 text: I18n.t("keys.assign")
-                enabled: root.first !== null && root.macroValue !== "" && DaemonClient.status.connected === true
+                enabled: root.hasSelection && root.macroValue !== "" && DaemonClient.status.connected === true
                 onClicked: root.applyBinding([6, Number(root.macroValue), 1, 0])
             }
         }

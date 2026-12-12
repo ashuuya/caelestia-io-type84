@@ -209,6 +209,35 @@ bool HidTransport::sendOneWay(quint8 command, QString *error)
     return ok;
 }
 
+bool HidTransport::factoryReset(quint8 scope, QString *error)
+{
+    if (m_fd < 0) {
+        if (error)
+            *error = QStringLiteral("io");
+        return false;
+    }
+
+    QString lockError;
+    if (!lock(&lockError)) {
+        if (error)
+            *error = lockError;
+        return false;
+    }
+
+    drain();
+    QByteArray packet(std::max(proto::PacketSize, m_nodes.ctrlPad), '\0');
+    packet[0] = static_cast<char>(0xAA);
+    packet[1] = static_cast<char>(proto::Reset);
+    packet[2] = static_cast<char>(scope);
+
+    QString writeError;
+    const bool ok = writeAll(packet, &writeError);
+    unlock();
+    if (!ok && error)
+        *error = writeError;
+    return ok;
+}
+
 bool HidTransport::readCalibrationSamples(QVector<CalibrationSample> *samples, int rtPrecision, QString *error)
 {
     if (m_fd < 0) {

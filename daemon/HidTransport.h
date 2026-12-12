@@ -50,6 +50,8 @@ public:
 
     // Fire-and-forget command used when the device does not echo an ack.
     bool sendOneWay(quint8 command, QString *error = nullptr);
+    // Factory reset carries the scope in the first payload byte.
+    bool factoryReset(quint8 scope, QString *error = nullptr);
 
     // Non-blocking drain of 0xFB calibration telemetry. Returns false only on
     // an I/O error; an empty sample list just means no key changed yet.
