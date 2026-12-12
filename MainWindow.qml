@@ -20,7 +20,7 @@ FloatingWindow {
     // The rail is a navigation column, not a details pane: it stays around a
     // fifth of the window, while the deck and settings share one reading width.
     readonly property int railWidth: Math.min(Tokens.sizes.nexus.maxNavWidth, Math.round(win.width / 3))
-    readonly property int contentMax: Math.round(Tokens.sizes.nexus.maxContentWidth * 8 / 5)
+    readonly property int contentMax: Tokens.sizes.nexus.maxContentWidth
     readonly property color blobColour: Colours.layer(Colours.colours.surfaceContainerLow, 1)
 
     readonly property var navItems: {

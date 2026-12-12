@@ -20,8 +20,8 @@ Flickable {
     ColumnLayout {
         id: column
 
-        x: Math.max(0, (root.width - Math.min(root.width, Math.round(Tokens.sizes.nexus.maxContentWidth * 8 / 5))) / 2)
-        width: Math.min(root.width, Math.round(Tokens.sizes.nexus.maxContentWidth * 8 / 5))
+        x: Math.max(0, (root.width - Math.min(root.width, Tokens.sizes.nexus.maxContentWidth)) / 2)
+        width: Math.min(root.width, Tokens.sizes.nexus.maxContentWidth)
         spacing: 1
     }
 }
