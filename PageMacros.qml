@@ -323,7 +323,6 @@ PageScroll {
                 placeholder: I18n.t("macro.delayLabel")
                 text: root.delayText
                 readOnly: root.recording
-                notch: Colours.layer(Colours.colours.surfaceContainerLow, 1)
                 onTextChanged: root.delayText = text
             }
 

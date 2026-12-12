@@ -386,7 +386,6 @@ PageScroll {
                 placeholder: I18n.t("light.primary")
                 text: root.primaryHex
                 enabled: root.live
-                notch: Colours.layer(Colours.colours.surfaceContainerLow, 1)
                 onTextChanged: root.primaryHex = text
             }
 
@@ -402,7 +401,6 @@ PageScroll {
                 placeholder: I18n.t("light.accent")
                 text: root.accentHex
                 enabled: root.live
-                notch: Colours.layer(Colours.colours.surfaceContainerLow, 1)
                 onTextChanged: root.accentHex = text
             }
 
@@ -499,7 +497,6 @@ PageScroll {
                 placeholder: I18n.t("light.brush")
                 text: root.brushHex
                 enabled: root.live
-                notch: Colours.layer(Colours.colours.surfaceContainerLow, 1)
                 onTextChanged: root.brushHex = text
             }
 

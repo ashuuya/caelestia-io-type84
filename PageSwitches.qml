@@ -59,7 +59,7 @@ PageScroll {
                 continue;
             }
             const trigger = entry.trigger >= 0.05 ? entry.trigger : root.defaultTrigger;
-            labels[slot] = `${trigger.toFixed(2)}${entry.wholeFast || entry.pressRt > 0 || entry.releaseRt > 0 ? " ⚡" : ""}`;
+            labels[slot] = `${trigger.toFixed(2)}`;
         }
         return labels;
     }

@@ -368,6 +368,7 @@ PageScroll {
             CsComboBox {
                 implicitWidth: Tokens.font.body.medium.pointSize * 20
                 options: root.consumerOptions
+                placeholder: I18n.t("keys.choose")
                 value: root.mediaValue
                 enabled: root.hasSelection && DaemonClient.status.connected === true
                 onSelected: value => root.mediaValue = value
@@ -391,6 +392,7 @@ PageScroll {
             CsComboBox {
                 implicitWidth: Tokens.font.body.medium.pointSize * 18
                 options: root.mouseOptions
+                placeholder: I18n.t("keys.choose")
                 value: root.mouseValue
                 enabled: root.hasSelection && DaemonClient.status.connected === true
                 onSelected: value => root.mouseValue = value
@@ -417,6 +419,7 @@ PageScroll {
             CsComboBox {
                 implicitWidth: Tokens.font.body.medium.pointSize * 20
                 options: root.funcOptions
+                placeholder: I18n.t("keys.choose")
                 value: root.funcValue
                 enabled: root.hasSelection && DaemonClient.status.connected === true
                 onSelected: value => root.funcValue = value

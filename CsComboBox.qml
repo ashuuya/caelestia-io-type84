@@ -1,62 +1,97 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Select control: a tonal button that opens a short MD3 menu.
+// Select control: one tonal button with a trailing icon and an MD3 menu.
 
 import QtQuick
 import QtQuick.Controls
 import Caelestia.Config
 
-Item {
+Rectangle {
     id: root
 
     property var options: []
     property string value: ""
     property string placeholder: ""
+    readonly property var current: root.options.find(o => o.value === root.value)
+    readonly property string label: root.current ? root.current.text : root.placeholder
     signal selected(string value)
 
-    readonly property var current: root.options.find(o => o.value === root.value)
-    implicitWidth: Math.max(Tokens.font.body.medium.pointSize * 8, button.implicitWidth)
-    implicitHeight: button.implicitHeight
+    readonly property string widestOption: {
+        let text = "";
+        for (const option of root.options) {
+            if (option.text && option.text.length > text.length)
+                text = option.text;
+        }
+        return text;
+    }
+
+    Text {
+        id: optionProbe
+
+        visible: false
+        font: Tokens.font.body.medium
+        text: root.widestOption
+    }
+
+    implicitWidth: Math.max(Tokens.font.body.medium.pointSize * 7,
+        labelText.implicitWidth + arrowIcon.implicitWidth + Tokens.spacing.small + Tokens.padding.medium * 2)
+    implicitHeight: Math.max(labelText.implicitHeight, arrowIcon.implicitHeight) + Tokens.padding.small * 2
+    radius: Tokens.rounding.full
+    color: root.enabled ? Colours.layer(Colours.colours.surfaceContainerHigh, 0) : Qt.alpha(Colours.colours.onSurface, 0.12)
+
+    Behavior on color {
+        ColorAnimation {
+            duration: Tokens.anim.durations.small
+            easing: Tokens.anim.standard
+        }
+    }
 
     Row {
-        id: split
+        id: content
 
-        width: root.width
-        height: root.height
-        spacing: 1
+        anchors.centerIn: parent
+        spacing: Tokens.spacing.small
 
-        CsButton {
-            id: button
+        Text {
+            id: labelText
 
-            width: split.width - arrow.width - split.spacing
-            height: split.height
-            text: root.current ? root.current.text : root.placeholder
-            enabled: root.enabled
-            onClicked: popup.visible ? popup.close() : popup.open()
+            width: Math.max(0, root.width - arrowIcon.width - content.spacing - Tokens.padding.medium * 2)
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.label
+            color: root.enabled
+                ? (root.current ? Colours.colours.onSurface : Colours.colours.onSurfaceVariant)
+                : Qt.alpha(Colours.colours.onSurface, 0.38)
+            font: Tokens.font.label.medium
+            elide: Text.ElideRight
         }
 
-        CsButton {
-            id: arrow
+        CsIcon {
+            id: arrowIcon
 
-            width: Tokens.font.body.medium.pointSize * 2.2
-            height: split.height
-            icon: "unfold_more"
-            enabled: root.enabled
-            onClicked: popup.visible ? popup.close() : popup.open()
+            text: "unfold_more"
+            color: root.enabled ? Colours.colours.onSurfaceVariant : Qt.alpha(Colours.colours.onSurface, 0.38)
         }
+    }
+
+    CsStateLayer {
+        anchors.fill: parent
+        enabled: root.enabled
+        color: Colours.colours.onSurface
+        onClicked: popup.visible ? popup.close() : popup.open()
     }
 
     Popup {
         id: popup
 
-        y: split.height + Tokens.padding.extraSmall
-        width: Math.max(split.width, Tokens.font.body.medium.pointSize * 10)
+        x: root.width - width
+        y: root.height + Tokens.padding.extraSmall
+        width: Math.max(root.width, optionProbe.implicitWidth + Tokens.padding.medium * 2 + Tokens.padding.extraSmall * 2)
         padding: Tokens.padding.extraSmall
         closePolicy: Popup.CloseOnPressOutside | Popup.CloseOnEscape
 
         background: Rectangle {
             radius: Tokens.rounding.large
-            color: Colours.colours.surfaceContainerHighest
+            color: Colours.colours.surfaceContainerLow
             border.width: 1
             border.color: Colours.colours.outlineVariant
         }
@@ -73,18 +108,20 @@ Item {
                 required property var modelData
 
                 width: ListView.view.width
-                height: Tokens.font.body.medium.pointSize + Tokens.padding.medium * 2
-                radius: Tokens.rounding.small
-                color: item.modelData.value === root.value ? Colours.colours.secondaryContainer : "transparent"
+                height: itemLabel.implicitHeight + Tokens.padding.medium * 2
+                radius: modelData.value === root.value ? Tokens.rounding.medium : Tokens.rounding.extraSmall
+                color: modelData.value === root.value ? Colours.colours.secondaryContainer : "transparent"
 
                 Text {
+                    id: itemLabel
+
                     anchors.fill: parent
                     anchors.leftMargin: Tokens.padding.medium
                     anchors.rightMargin: Tokens.padding.medium
                     verticalAlignment: Text.AlignVCenter
                     text: item.modelData.text
                     color: item.modelData.value === root.value ? Colours.colours.onSecondaryContainer : Colours.colours.onSurface
-                    font: Tokens.font.body.small
+                    font: Tokens.font.body.medium
                     elide: Text.ElideRight
                 }
 

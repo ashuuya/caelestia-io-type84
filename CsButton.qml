@@ -27,19 +27,11 @@ Rectangle {
     signal clicked()
 
     readonly property bool iconOnly: root.text === "" && root.icon !== ""
-    readonly property color contentColor: root.foreground.a > 0 ? root.foreground : root.primary ? root.palette.colours.onPrimary : root.danger ? root.palette.colours.onError : root.tonal ? root.palette.colours.onSecondaryContainer : root.palette.colours.onSurface
-
-    // Even height and square footprint for icon-only, like Caelestia's IconButton.
-    implicitHeight: {
-        const h = row.implicitHeight + Tokens.padding.small * 2;
-        return h % 2 !== 0 ? h + 1 : h;
-    }
-    implicitWidth: root.iconOnly ? root.implicitHeight : row.implicitWidth + Tokens.padding.medium * 2
-    // MD3 Expressive: round at rest, square while held.
-    radius: root.radiusMorph && stateLayer.pressed ? Tokens.rounding.large : Tokens.rounding.full
-    color: {
-        if (!root.ready || root.flat)
-            return "transparent";
+    // MD3: disabled container is onSurface at 12%, label at 38%; the whole
+    // button keeps full opacity so the label stays readable.
+    readonly property color containerColor: {
+        if (!root.enabled)
+            return Qt.alpha(root.palette.colours.onSurface, 0.12);
         if (root.primary)
             return root.palette.colours.primary;
         if (root.danger)
@@ -48,7 +40,28 @@ Rectangle {
             return root.palette.layer(root.palette.colours.secondaryContainer, 0);
         return root.palette.layer(root.palette.colours.surfaceContainerHigh, 0);
     }
-    opacity: root.enabled ? 1 : 0.4
+    readonly property color contentColor: {
+        if (!root.enabled)
+            return Qt.alpha(root.palette.colours.onSurface, 0.38);
+        if (root.foreground.a > 0)
+            return root.foreground;
+        if (root.primary)
+            return root.palette.colours.onPrimary;
+        if (root.danger)
+            return root.palette.colours.onError;
+        if (root.tonal)
+            return root.palette.colours.onSecondaryContainer;
+        return root.palette.colours.onSurface;
+    }
+    // Even height and square footprint for icon-only, like Caelestia's IconButton.
+    implicitHeight: {
+        const h = row.implicitHeight + Tokens.padding.small * 2;
+        return h % 2 !== 0 ? h + 1 : h;
+    }
+    implicitWidth: root.iconOnly ? root.implicitHeight : row.implicitWidth + Tokens.padding.medium * 2
+    // MD3 Expressive: round at rest, square while held.
+    radius: root.radiusMorph && stateLayer.pressed ? Tokens.rounding.large : Tokens.rounding.full
+    color: !root.ready || root.flat ? "transparent" : root.containerColor
 
     Behavior on radius {
         NumberAnimation {
@@ -57,8 +70,8 @@ Rectangle {
         }
     }
 
-    Behavior on opacity {
-        NumberAnimation {
+    Behavior on color {
+        ColorAnimation {
             duration: Tokens.anim.durations.small
             easing: Tokens.anim.standard
         }
@@ -70,7 +83,7 @@ Rectangle {
         anchors.fill: parent
         enabled: root.enabled
         opacity: root.stateLayerOpacity
-        color: root.primary ? root.palette.colours.onPrimary : root.danger ? root.palette.colours.onError : root.tonal ? root.palette.colours.onSecondaryContainer : root.palette.colours.onSurface
+        color: root.contentColor
         shapeMorph: root.radiusMorph
         onClicked: root.clicked()
     }

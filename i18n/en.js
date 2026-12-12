@@ -243,6 +243,7 @@ var strings = {
     "keys.assign.macro": "Macro",
     "keys.assign.macro.desc": "The macro runs inside the keyboard, without background programs.",
     "keys.assign.macro.empty": "Record a macro on the Macros page first.",
+    "keys.choose": "Choose…",
     "keys.assign": "Assign",
     "keys.disable": "Disable key",
     "keys.editorSoon": "The binding editor arrives with the keys section.",

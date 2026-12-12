@@ -18,7 +18,7 @@ Rectangle {
     property string placeholder: ""
     property bool password: false
     property bool readOnly: false
-    property color notch: root.palette.ready ? root.palette.layer(root.palette.colours.surfaceContainerHigh, 0) : "transparent"
+    property color notch: root.palette.ready ? root.palette.layer(root.palette.colours.surfaceContainerLow, 1) : "transparent"
     signal accepted()
 
     implicitHeight: Tokens.padding.extraLarge * 2
@@ -65,10 +65,10 @@ Rectangle {
 
     Rectangle {
         visible: root.floating && root.notch.a > 0
-        x: label.x - Tokens.padding.extraSmall / 2
-        y: -root.border.width
-        width: label.implicitWidth + Tokens.padding.extraSmall
-        height: root.border.width * 2
+        x: label.x - Tokens.padding.extraSmall
+        y: -height / 2
+        width: label.implicitWidth + Tokens.padding.extraSmall * 2
+        height: label.implicitHeight + Tokens.padding.extraSmall / 2
         color: root.notch
     }
 

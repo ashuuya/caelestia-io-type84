@@ -46,7 +46,7 @@ Row {
             property real corner: segment.current ? segment.outer : segment.inner
             readonly property color content: !root.ready ? "transparent" : segment.current ? root.palette.colours.onSecondaryContainer : root.palette.colours.onSurfaceVariant
 
-            width: labelRow.implicitWidth + Tokens.padding.large * 2
+            width: labelRow.implicitWidth + Tokens.padding.medium * 2
             height: root.height
             radius: segment.corner
             topLeftRadius: segment.first ? segment.outer : segment.corner

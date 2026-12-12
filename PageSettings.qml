@@ -198,7 +198,6 @@ Item {
 
                     implicitWidth: Tokens.font.body.medium.pointSize * 14
                     placeholder: ProfileStore.name(page.profileIndex)
-                    notch: Colours.layer(Colours.colours.surfaceContainerLow, 1)
                     onAccepted: ProfileStore.setName(page.profileIndex, text.trim())
                 }
             }
