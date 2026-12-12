@@ -418,6 +418,7 @@ bool Daemon::musicSources(QJsonArray *sources, QString *error)
 
         out.append(QJsonObject {
             {QStringLiteral("nodeId"), object.value(QStringLiteral("id")).toVariant().toInt()},
+            {QStringLiteral("serial"), props.value(QStringLiteral("object.serial")).toVariant().toLongLong()},
             {QStringLiteral("app"), props.value(QStringLiteral("application.name")).toString(node)},
             {QStringLiteral("binary"), props.value(QStringLiteral("application.process.binary")).toString()},
             {QStringLiteral("media"), props.value(QStringLiteral("media.name")).toString()},
@@ -426,7 +427,8 @@ bool Daemon::musicSources(QJsonArray *sources, QString *error)
         });
     }
 
-    // A restarted player leaves its old node behind; keep the newest one.
+    // A restarted player leaves its old node behind; keep the newest one by serial,
+    // because node ids are reused while serials only grow.
     QJsonArray deduped;
     for (int i = 0; i < out.size(); ++i) {
         const QJsonObject candidate = out.at(i).toObject();
@@ -437,7 +439,7 @@ bool Daemon::musicSources(QJsonArray *sources, QString *error)
             const QJsonObject other = out.at(j).toObject();
             if (other.value(QStringLiteral("app")) == candidate.value(QStringLiteral("app"))
                 && other.value(QStringLiteral("media")) == candidate.value(QStringLiteral("media"))
-                && other.value(QStringLiteral("nodeId")).toVariant().toInt() > candidate.value(QStringLiteral("nodeId")).toVariant().toInt()) {
+                && other.value(QStringLiteral("serial")).toVariant().toLongLong() > candidate.value(QStringLiteral("serial")).toVariant().toLongLong()) {
                 superseded = true;
                 break;
             }
