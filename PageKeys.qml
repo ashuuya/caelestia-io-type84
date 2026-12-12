@@ -181,10 +181,15 @@ PageScroll {
             if (result && result.macros)
                 root.macros = result.macros;
         });
-        DaemonClient.request("keys.default", { fn: root.fnLayer }, result => {
-            if (result && result.bindings)
-                root.defaults = result.bindings;
-        });
+        // Base factory matrix (0x1F) не отвечает на прошивке 1.15; заводские значения берём из Keymap.
+        if (root.fnLayer) {
+            DaemonClient.request("keys.default", { fn: true }, result => {
+                if (result && result.bindings)
+                    root.defaults = result.bindings;
+            });
+        } else {
+            root.defaults = {};
+        }
     }
 
     function assign(value): void {
