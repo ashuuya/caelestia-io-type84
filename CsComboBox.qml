@@ -36,8 +36,14 @@ Rectangle {
     implicitWidth: Math.max(Tokens.font.body.medium.pointSize * 7,
         labelText.implicitWidth + arrowIcon.implicitWidth + Tokens.spacing.small + Tokens.padding.medium * 2)
     implicitHeight: Math.max(labelText.implicitHeight, arrowIcon.implicitHeight) + Tokens.padding.small * 2
-    radius: Tokens.rounding.full
+    radius: stateLayer.pressed ? Tokens.rounding.large : Tokens.rounding.full
     color: root.enabled ? Colours.layer(Colours.colours.surfaceContainerHigh, 0) : Qt.alpha(Colours.colours.onSurface, 0.12)
+    Behavior on radius {
+        NumberAnimation {
+            duration: Tokens.anim.durations.expressiveFastEffects
+            easing: Tokens.anim.standard
+        }
+    }
 
     Behavior on color {
         ColorAnimation {
@@ -74,6 +80,8 @@ Rectangle {
     }
 
     CsStateLayer {
+        id: stateLayer
+
         anchors.fill: parent
         enabled: root.enabled
         color: Colours.colours.onSurface
@@ -109,8 +117,15 @@ Rectangle {
 
                 width: ListView.view.width
                 height: itemLabel.implicitHeight + Tokens.padding.medium * 2
-                radius: modelData.value === root.value ? Tokens.rounding.medium : Tokens.rounding.extraSmall
+                radius: stateLayer.pressed ? Tokens.rounding.medium : (modelData.value === root.value ? Tokens.rounding.medium : Tokens.rounding.extraSmall)
                 color: modelData.value === root.value ? Colours.colours.secondaryContainer : "transparent"
+
+                Behavior on radius {
+                    NumberAnimation {
+                        duration: Tokens.anim.durations.expressiveFastEffects
+                        easing: Tokens.anim.standard
+                    }
+                }
 
                 Text {
                     id: itemLabel
@@ -126,6 +141,8 @@ Rectangle {
                 }
 
                 CsStateLayer {
+                    id: stateLayer
+
                     anchors.fill: parent
                     radius: parent.radius
                     onClicked: {

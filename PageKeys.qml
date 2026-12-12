@@ -510,10 +510,17 @@ PageScroll {
 
         implicitWidth: chipText.implicitWidth + Tokens.padding.large * 2
         implicitHeight: Tokens.font.body.medium.pointSize + Tokens.padding.small * 2
-        radius: Tokens.rounding.full
+        radius: stateLayer.pressed ? Tokens.rounding.large : Tokens.rounding.full
         color: chip.active ? Colours.colours.secondaryContainer : Colours.layer(Colours.colours.surfaceContainerHigh, 1)
         border.width: chip.active ? 0 : 1
         border.color: Colours.colours.outlineVariant
+
+        Behavior on radius {
+            NumberAnimation {
+                duration: Tokens.anim.durations.expressiveFastEffects
+                easing: Tokens.anim.standard
+            }
+        }
 
         Text {
             id: chipText
@@ -525,8 +532,11 @@ PageScroll {
         }
 
         CsStateLayer {
+            id: stateLayer
+
             anchors.fill: parent
             radius: chip.radius
+            shapeMorph: true
             onClicked: chip.clicked()
         }
     }

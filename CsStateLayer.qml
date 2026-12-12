@@ -140,48 +140,48 @@ MouseArea {
                 }
             }
 
-            startX: root.clamp(root.radius)
+            startX: root.clamp(root.topLeftRadius)
             startY: 0
 
             PathLine {
-                x: root.width - root.clamp(root.radius)
+                x: root.width - root.clamp(root.topRightRadius)
                 y: 0
             }
             PathArc {
-                relativeX: root.clamp(root.radius)
-                relativeY: root.clamp(root.radius)
-                radiusX: root.clamp(root.radius)
-                radiusY: root.clamp(root.radius)
+                relativeX: root.clamp(root.topRightRadius)
+                relativeY: root.clamp(root.topRightRadius)
+                radiusX: root.clamp(root.topRightRadius)
+                radiusY: root.clamp(root.topRightRadius)
             }
             PathLine {
                 x: root.width
-                y: root.height - root.clamp(root.radius)
+                y: root.height - root.clamp(root.bottomRightRadius)
             }
             PathArc {
-                relativeX: -root.clamp(root.radius)
-                relativeY: root.clamp(root.radius)
-                radiusX: root.clamp(root.radius)
-                radiusY: root.clamp(root.radius)
+                relativeX: -root.clamp(root.bottomRightRadius)
+                relativeY: root.clamp(root.bottomRightRadius)
+                radiusX: root.clamp(root.bottomRightRadius)
+                radiusY: root.clamp(root.bottomRightRadius)
             }
             PathLine {
-                x: root.clamp(root.radius)
+                x: root.clamp(root.bottomLeftRadius)
                 y: root.height
             }
             PathArc {
-                relativeX: -root.clamp(root.radius)
-                relativeY: -root.clamp(root.radius)
-                radiusX: root.clamp(root.radius)
-                radiusY: root.clamp(root.radius)
+                relativeX: -root.clamp(root.bottomLeftRadius)
+                relativeY: -root.clamp(root.bottomLeftRadius)
+                radiusX: root.clamp(root.bottomLeftRadius)
+                radiusY: root.clamp(root.bottomLeftRadius)
             }
             PathLine {
                 x: 0
-                y: root.clamp(root.radius)
+                y: root.clamp(root.topLeftRadius)
             }
             PathArc {
-                x: root.clamp(root.radius)
+                x: root.clamp(root.topLeftRadius)
                 y: 0
-                radiusX: root.clamp(root.radius)
-                radiusY: root.clamp(root.radius)
+                radiusX: root.clamp(root.topLeftRadius)
+                radiusY: root.clamp(root.topLeftRadius)
             }
         }
     }

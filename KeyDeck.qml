@@ -250,8 +250,15 @@ Rectangle {
 
         implicitWidth: chipText.implicitWidth + Tokens.padding.medium
         implicitHeight: chipText.implicitHeight + Tokens.padding.extraSmall * 2
-        radius: Tokens.rounding.full
+        radius: stateLayer.pressed ? Tokens.rounding.large : Tokens.rounding.full
         color: Colours.layer(Colours.colours.surfaceContainerHigh, 1)
+
+        Behavior on radius {
+            NumberAnimation {
+                duration: Tokens.anim.durations.expressiveFastEffects
+                easing: Tokens.anim.standard
+            }
+        }
 
         Text {
             id: chipText
@@ -263,8 +270,11 @@ Rectangle {
         }
 
         CsStateLayer {
+            id: stateLayer
+
             anchors.fill: parent
             radius: chip.radius
+            shapeMorph: true
             onClicked: chip.clicked()
         }
     }

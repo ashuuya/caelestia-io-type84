@@ -265,8 +265,15 @@ PageScroll {
 
                     width: Math.max(chipLabel.implicitWidth, chipCount.implicitWidth) + Tokens.padding.medium * 2
                     height: chipColumn.implicitHeight + Tokens.padding.small * 2
-                    radius: Tokens.rounding.large
+                    radius: stateLayer.pressed ? Tokens.rounding.medium : Tokens.rounding.large
                     color: chip.current ? Colours.colours.secondaryContainer : Colours.layer(Colours.colours.surfaceContainerHigh, 1)
+
+                    Behavior on radius {
+                        NumberAnimation {
+                            duration: Tokens.anim.durations.expressiveFastEffects
+                            easing: Tokens.anim.standard
+                        }
+                    }
 
                     ColumnLayout {
                         id: chipColumn
@@ -294,6 +301,8 @@ PageScroll {
                     }
 
                     CsStateLayer {
+                        id: stateLayer
+
                         radius: parent.radius
                         enabled: !root.loading
                         onClicked: root.selectSlot(chip.index)

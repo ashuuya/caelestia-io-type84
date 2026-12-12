@@ -111,13 +111,29 @@ Item {
         readonly property int bottomRadius: item.current || item.last ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall
 
         implicitHeight: layout.implicitHeight + Tokens.padding.large * 2
-        topLeftRadius: item.topRadius
-        topRightRadius: item.topRadius
-        bottomLeftRadius: item.bottomRadius
-        bottomRightRadius: item.bottomRadius
+        topLeftRadius: stateLayer.pressed ? Tokens.rounding.large : item.topRadius
+        topRightRadius: item.topLeftRadius
+        bottomLeftRadius: stateLayer.pressed ? Tokens.rounding.large : item.bottomRadius
+        bottomRightRadius: item.bottomLeftRadius
         color: item.current ? Colours.colours.secondaryContainer : Colours.layer(Colours.colours.surfaceContainerHigh, 2)
 
+        Behavior on topLeftRadius {
+            NumberAnimation {
+                duration: Tokens.anim.durations.expressiveFastEffects
+                easing: Tokens.anim.standard
+            }
+        }
+
+        Behavior on bottomLeftRadius {
+            NumberAnimation {
+                duration: Tokens.anim.durations.expressiveFastEffects
+                easing: Tokens.anim.standard
+            }
+        }
+
         CsStateLayer {
+            id: stateLayer
+
             anchors.fill: parent
             topLeftRadius: item.topLeftRadius
             topRightRadius: item.topRightRadius

@@ -20,12 +20,28 @@ Rectangle {
     Layout.fillWidth: true
     implicitHeight: Math.max(text.implicitHeight, slot.implicitHeight) + Tokens.padding.medium * 2
     color: Colours.layer(Colours.colours.surfaceContainerLow, 1)
-    topLeftRadius: root.first ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall
-    topRightRadius: root.first ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall
-    bottomLeftRadius: root.last ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall
-    bottomRightRadius: root.last ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall
+    topLeftRadius: stateLayer.pressed ? Tokens.rounding.large : (root.first ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall)
+    topRightRadius: root.topLeftRadius
+    bottomLeftRadius: stateLayer.pressed ? Tokens.rounding.large : (root.last ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall)
+    bottomRightRadius: root.bottomLeftRadius
+
+    Behavior on topLeftRadius {
+        NumberAnimation {
+            duration: Tokens.anim.durations.expressiveFastEffects
+            easing: Tokens.anim.standard
+        }
+    }
+
+    Behavior on bottomLeftRadius {
+        NumberAnimation {
+            duration: Tokens.anim.durations.expressiveFastEffects
+            easing: Tokens.anim.standard
+        }
+    }
 
     CsStateLayer {
+        id: stateLayer
+
         anchors.fill: parent
         topLeftRadius: root.topLeftRadius
         topRightRadius: root.topRightRadius
