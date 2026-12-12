@@ -143,13 +143,39 @@ FloatingWindow {
         implicitHeight: closeButton.implicitHeight + Tokens.padding.extraSmall
     }
 
-    CsButton {
+    Item {
         id: closeButton
 
         anchors.centerIn: closeBlob
-        icon: "close"
-        flat: true
-        onClicked: win.hideWindow()
+        // Same metrics as Caelestia's window close: an icon button with
+        // half-extraSmall padding inside the blob, not a regular CsButton.
+        implicitWidth: closeIcon.implicitHeight + Tokens.padding.extraSmall
+        implicitHeight: implicitWidth
+        scale: closeLayer.pressed ? 0.8 : 1
+
+        Behavior on scale {
+            NumberAnimation {
+                duration: Tokens.anim.durations.expressiveFastEffects
+                easing: Tokens.anim.standard
+            }
+        }
+
+        CsStateLayer {
+            id: closeLayer
+
+            anchors.fill: parent
+            color: closeLayer.containsMouse ? Colours.colours.error : Colours.colours.onSurfaceVariant
+            onClicked: win.hideWindow()
+        }
+
+        CsIcon {
+            id: closeIcon
+
+            anchors.centerIn: parent
+            text: "close"
+            fill: 0
+            color: closeLayer.containsMouse ? Colours.colours.error : Colours.colours.onSurfaceVariant
+        }
     }
 
     ColumnLayout {

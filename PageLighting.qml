@@ -21,6 +21,37 @@ PageScroll {
     property var sources: []
     property int selectedNode: 0
     property string musicError: ""
+    property bool autostartAttempted: false
+
+    readonly property var musicModes: [
+        { value: 13, ru: "Танцевать под музыку (столбцы с пиками)", en: "Dance to the music (bars with peaks)" },
+        { value: 101, ru: "Спектр PipeWire (16 частотных полос)", en: "PipeWire spectrum (16 frequency bands)" },
+        { value: 22, ru: "Танец двух сердец", en: "Dance of two hearts" },
+        { value: 14, ru: "Световая спираль с пылью", en: "Light spiral with dust" },
+        { value: 15, ru: "Спящий вулкан", en: "Sleeping volcano" },
+        { value: 16, ru: "Пронзающая световая стрела", en: "Piercing light arrow" },
+        { value: 18, ru: "Резонанс светового кокона", en: "Light cocoon resonance" },
+        { value: 19, ru: "Вибрация камертона", en: "Tuning fork vibration" },
+        { value: 17, ru: "След светлячков", en: "Firefly trail" },
+        { value: 20, ru: "Забытая криволинейная трасса", en: "Forgotten curved track" },
+        { value: 21, ru: "Ритм строчной волны", en: "Row wave rhythm" },
+        { value: 4, ru: "Частотные ступени кривизны", en: "Frequency curvature steps" }
+    ]
+    readonly property var musicBackgrounds: [
+        { value: 0, ru: "Нет (чёрный фон)", en: "None (black)" },
+        { value: 2, ru: "Радуга", en: "Rainbow" },
+        { value: 4, ru: "Цветовой спектр", en: "Colour spectrum" },
+        { value: 5, ru: "Цикл спектра", en: "Spectrum cycle" },
+        { value: 1, ru: "Зелёный / Жёлтый / Красный", en: "Green / Yellow / Red" },
+        { value: 10, ru: "Голубой", en: "Cyan" },
+        { value: 11, ru: "Синий", en: "Blue" },
+        { value: 9, ru: "Зелёный", en: "Green" },
+        { value: 8, ru: "Жёлтый", en: "Yellow" },
+        { value: 7, ru: "Оранжевый", en: "Orange" },
+        { value: 6, ru: "Красный", en: "Red" }
+    ]
+    readonly property var modeOptions: root.musicModes.map(mode => ({ value: String(mode.value), text: I18n.language === "en" ? mode.en : mode.ru }))
+    readonly property var backgroundOptions: root.musicBackgrounds.map(background => ({ value: String(background.value), text: I18n.language === "en" ? background.en : background.ru }))
 
     readonly property var playingNames: {
         const names = [];
@@ -85,6 +116,18 @@ PageScroll {
                 if (pick)
                     root.selectedNode = pick.nodeId;
             }
+            if (!root.autostartAttempted) {
+                root.autostartAttempted = true;
+                if (AppSettings.musicAutostart && !root.music.enabled) {
+                    const saved = root.sources.find(source => String(source.app || "") === AppSettings.musicApp);
+                    const running = root.sources.find(source => source.running === true);
+                    const pick = saved || running;
+                    if (pick) {
+                        root.selectedNode = pick.nodeId;
+                        root.toggleMusic();
+                    }
+                }
+            }
         });
     }
 
@@ -92,17 +135,41 @@ PageScroll {
         if (!root.live)
             return;
         root.musicError = "";
-        const method = root.music.enabled ? "music.stop" : "music.start";
-        const params = root.music.enabled ? {} : { nodeId: root.selectedNode };
-        if (!root.music.enabled && root.selectedNode <= 0)
+        const starting = !root.music.enabled;
+        const method = starting ? "music.start" : "music.stop";
+        const params = starting ? {
+            nodeId: root.selectedNode,
+            mode: AppSettings.musicMode,
+            bgMode: AppSettings.musicBgMode,
+            sensitivity: AppSettings.musicSensitivity,
+            bgBrightness: AppSettings.musicBgBrightness
+        } : {};
+        if (starting && root.selectedNode <= 0)
             return;
         DaemonClient.request(method, params, result => {
-            if (!result)
+            if (!result) {
                 root.musicError = DaemonClient.lastError;
+                return;
+            }
+            if (starting && result.app)
+                AppSettings.musicApp = String(result.app);
         });
     }
 
+    function configureMusic(patch): void {
+        for (const key in patch)
+            AppSettings["music" + key.charAt(0).toUpperCase() + key.slice(1)] = patch[key];
+        if (root.music.enabled)
+            DaemonClient.request("music.configure", patch);
+    }
+
     Component.onCompleted: {
+        if (root.music.enabled) {
+            AppSettings.musicMode = root.music.mode ?? 13;
+            AppSettings.musicBgMode = root.music.bgMode ?? 0;
+            AppSettings.musicSensitivity = root.music.sensitivity ?? 65;
+            AppSettings.musicBgBrightness = root.music.bgBrightness ?? 25;
+        }
         root.load();
         root.loadMusic();
     }
@@ -119,6 +186,20 @@ PageScroll {
 
         interval: 250
         onTriggered: root.write({ speed: root.pendingSpeed }, null, 0)
+    }
+
+    Timer {
+        id: sensitivityTimer
+
+        interval: 250
+        onTriggered: root.configureMusic({ sensitivity: AppSettings.musicSensitivity })
+    }
+
+    Timer {
+        id: backgroundBrightnessTimer
+
+        interval: 250
+        onTriggered: root.configureMusic({ bgBrightness: AppSettings.musicBgBrightness })
     }
 
     SectionHeader {
@@ -256,7 +337,6 @@ PageScroll {
     SettingRow {
         label: I18n.t("light.music.source")
         description: root.music.enabled ? I18n.t("light.music.running").arg(root.music.app || "") : I18n.t("light.music.desc")
-        last: true
 
         RowLayout {
             spacing: Tokens.spacing.small
@@ -285,6 +365,86 @@ PageScroll {
                 enabled: root.live && (root.music.enabled || root.selectedNode > 0)
                 onClicked: root.toggleMusic()
             }
+        }
+    }
+
+    SettingRow {
+        label: I18n.t("light.music.mode")
+        description: I18n.t("light.music.mode.desc")
+
+        CsComboBox {
+            id: musicModeBox
+
+            options: root.modeOptions
+            value: String(AppSettings.musicMode)
+            enabled: root.live
+            onSelected: value => root.configureMusic({ mode: Number(value) })
+        }
+    }
+
+    SettingRow {
+        label: I18n.t("light.music.background")
+        description: I18n.t("light.music.background.desc")
+
+        CsComboBox {
+            id: musicBackgroundBox
+
+            options: root.backgroundOptions
+            value: String(AppSettings.musicBgMode)
+            enabled: root.live
+            onSelected: value => root.configureMusic({ bgMode: Number(value) })
+        }
+    }
+
+    SettingRow {
+        label: I18n.t("light.music.sensitivity")
+        description: I18n.t("light.music.sensitivity.desc")
+
+        CsSlider {
+            id: musicSensitivitySlider
+
+            implicitWidth: Tokens.font.body.medium.pointSize * 14
+            stops: [0, 100]
+            value: AppSettings.musicSensitivity
+            valueText: String(Math.round(value))
+            enabled: root.live
+            onMoved: value => {
+                AppSettings.musicSensitivity = Math.round(value);
+                sensitivityTimer.restart();
+            }
+        }
+    }
+
+    SettingRow {
+        label: I18n.t("light.music.bgBrightness")
+        description: I18n.t("light.music.bgBrightness.desc")
+
+        CsSlider {
+            id: musicBackgroundBrightnessSlider
+
+            implicitWidth: Tokens.font.body.medium.pointSize * 14
+            stops: [0, 100]
+            value: AppSettings.musicBgBrightness
+            valueText: String(Math.round(value))
+            enabled: root.live
+            onMoved: value => {
+                AppSettings.musicBgBrightness = Math.round(value);
+                backgroundBrightnessTimer.restart();
+            }
+        }
+    }
+
+    SettingRow {
+        label: I18n.t("light.music.autostart")
+        description: I18n.t("light.music.autostart.desc")
+        last: true
+
+        CsSwitch {
+            id: musicAutostartSwitch
+
+            checked: AppSettings.musicAutostart
+            enabled: root.live
+            onToggled: value => AppSettings.musicAutostart = value
         }
     }
 

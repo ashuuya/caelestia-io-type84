@@ -6,6 +6,7 @@
 #pragma once
 
 #include "HidTransport.h"
+#include "MusicRenderer.h"
 #include "ProtocolIds.h"
 
 #include <QJsonObject>
@@ -70,13 +71,17 @@ private:
     QString m_path;
     quint16 m_pid = 0;
 
-    QProcess m_musicRecord;
+    struct MusicCapture {
+        QProcess *process = nullptr;
+        QByteArray pcm;
+    };
+    QVector<MusicCapture> m_musicCaptures;
+    MusicRenderer m_musicRenderer;
+    MusicConfig m_musicConfig;
     QTimer m_musicTimer;
-    QByteArray m_musicPcm;
     QVector<double> m_musicBands;
     bool m_musicEnabled = false;
     int m_musicNodeId = 0;
-    int m_musicRecNodeId = 0;
     int m_musicQuietTicks = 0;
     double m_musicLevel = 0;
     qint64 m_musicFrames = 0;

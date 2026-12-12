@@ -20,6 +20,12 @@ Singleton {
     property string page: "performance"
     property bool fnLayer: false
     property var selection: Keymap.wasd.slice()
+    property int musicMode: 13
+    property int musicBgMode: 0
+    property int musicSensitivity: 65
+    property int musicBgBrightness: 25
+    property bool musicAutostart: false
+    property string musicApp: ""
     property bool loaded: false
     property bool loading: false
 
@@ -35,6 +41,18 @@ Singleton {
                 root.fnLayer = data.fnLayer;
             if (Array.isArray(data.selection))
                 root.selection = data.selection.filter(s => typeof s === "number");
+            if (typeof data.musicMode === "number")
+                root.musicMode = data.musicMode;
+            if (typeof data.musicBgMode === "number")
+                root.musicBgMode = data.musicBgMode;
+            if (typeof data.musicSensitivity === "number")
+                root.musicSensitivity = data.musicSensitivity;
+            if (typeof data.musicBgBrightness === "number")
+                root.musicBgBrightness = data.musicBgBrightness;
+            if (typeof data.musicAutostart === "boolean")
+                root.musicAutostart = data.musicAutostart;
+            if (typeof data.musicApp === "string")
+                root.musicApp = data.musicApp;
         } catch (e) {
             console.warn("ui.json:", e);
         }
@@ -49,7 +67,13 @@ Singleton {
             language: root.language,
             page: root.page,
             fnLayer: root.fnLayer,
-            selection: root.selection
+            selection: root.selection,
+            musicMode: root.musicMode,
+            musicBgMode: root.musicBgMode,
+            musicSensitivity: root.musicSensitivity,
+            musicBgBrightness: root.musicBgBrightness,
+            musicAutostart: root.musicAutostart,
+            musicApp: root.musicApp
         }, null, 2) + "\n");
     }
 
@@ -57,6 +81,12 @@ Singleton {
     onPageChanged: root.save()
     onFnLayerChanged: root.save()
     onSelectionChanged: root.save()
+    onMusicModeChanged: root.save()
+    onMusicBgModeChanged: root.save()
+    onMusicSensitivityChanged: root.save()
+    onMusicBgBrightnessChanged: root.save()
+    onMusicAutostartChanged: root.save()
+    onMusicAppChanged: root.save()
 
     FileView {
         id: file

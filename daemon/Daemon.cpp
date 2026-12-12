@@ -24,7 +24,39 @@ const QVector<int> MusicSlots {
     80, 81, 82, 83, 84, 85, 87, 88, 89, 91,
 };
 
-const QVector<double> MusicBands { 60, 120, 250, 400, 700, 1000, 1600, 2500, 4000, 6300, 9000, 12000 };
+// The 16 bins of the prototype analyzer: 256-sample frames at 16 kHz, i.e.
+// 62.5 Hz spacing. Their gains compensate the pink-spectrum slope.
+const QVector<double> MusicBands {
+    62.5, 125, 187.5, 250, 375, 500, 687.5, 937.5,
+    1250, 1687.5, 2250, 3000, 4000, 5250, 6500, 7500,
+};
+const double MusicBandGains[] = {
+    0.85, 0.95, 1.05, 1.15, 1.30, 1.45, 1.65, 1.85,
+    2.10, 2.35, 2.65, 2.95, 3.30, 3.65, 4.00, 4.30,
+};
+
+void applyMusicConfig(MusicConfig *config, const QJsonObject &params)
+{
+    static const QVector<int> modes { 4, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 101 };
+    static const QVector<int> backgrounds { 0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11 };
+    const auto integer = [&params](const char *key) {
+        return params.value(QLatin1String(key)).toVariant().toInt();
+    };
+    if (params.contains(QStringLiteral("mode"))) {
+        const int mode = integer("mode");
+        if (modes.contains(mode))
+            config->mode = mode;
+    }
+    if (params.contains(QStringLiteral("bgMode"))) {
+        const int bg = integer("bgMode");
+        if (backgrounds.contains(bg))
+            config->bgMode = bg;
+    }
+    if (params.contains(QStringLiteral("sensitivity")))
+        config->sensitivity = std::clamp(integer("sensitivity"), 1, 100);
+    if (params.contains(QStringLiteral("bgBrightness")))
+        config->bgBrightness = std::clamp(integer("bgBrightness"), 0, 100);
+}
 
 QJsonArray pwDump()
 {
@@ -33,62 +65,6 @@ QJsonArray pwDump()
     if (!process.waitForFinished(2000))
         return {};
     return QJsonDocument::fromJson(process.readAllStandardOutput()).array();
-}
-
-struct Rgb {
-    int r;
-    int g;
-    int b;
-};
-
-Rgb hsvColor(double hue, double saturation, double value)
-{
-    const double h = hue * 6.0;
-    const int sector = static_cast<int>(h) % 6;
-    const double f = h - static_cast<int>(h);
-    const double p = value * (1.0 - saturation);
-    const double q = value * (1.0 - saturation * f);
-    const double t = value * (1.0 - saturation * (1.0 - f));
-    double r = 0;
-    double g = 0;
-    double b = 0;
-    switch (sector) {
-    case 0: r = value; g = t; b = p; break;
-    case 1: r = q; g = value; b = p; break;
-    case 2: r = p; g = value; b = t; break;
-    case 3: r = p; g = q; b = value; break;
-    case 4: r = t; g = p; b = value; break;
-    default: r = value; g = p; b = q; break;
-    }
-    return {static_cast<int>(r * 255), static_cast<int>(g * 255), static_cast<int>(b * 255)};
-}
-
-double goertzel(const QVector<double> &samples, double freq, double rate)
-{
-    const int n = samples.size();
-    if (n == 0)
-        return 0;
-    const double coeff = 2.0 * std::cos(2.0 * M_PI * freq / rate);
-    double q1 = 0;
-    double q2 = 0;
-    for (double sample : samples) {
-        const double q0 = coeff * q1 - q2 + sample;
-        q2 = q1;
-        q1 = q0;
-    }
-    return std::sqrt(std::max(0.0, q1 * q1 + q2 * q2 - q1 * q2 * coeff)) / n;
-}
-
-int findRecordNode()
-{
-    const QJsonArray dump = pwDump();
-    for (const QJsonValue &value : dump) {
-        const QJsonObject object = value.toObject();
-        const QJsonObject props = object.value(QStringLiteral("info")).toObject().value(QStringLiteral("props")).toObject();
-        if (props.value(QStringLiteral("node.name")).toString() == QStringLiteral("caelestia-io-type84-music"))
-            return object.value(QStringLiteral("id")).toVariant().toInt();
-    }
-    return 0;
 }
 
 // Real layout slots; slot 85 (Fn) is not calibrated by the firmware.
@@ -221,7 +197,23 @@ Daemon::Daemon(QString runtimeDir, QObject *parent)
     });
     m_musicTimer.setInterval(50);
     connect(&m_musicTimer, &QTimer::timeout, this, &Daemon::sendMusicTick);
-    connect(&m_musicRecord, &QProcess::readyReadStandardOutput, this, &Daemon::readMusicAudio);
+
+    // The renderer works on the physical 6x16 matrix; MusicSlots lists the same
+    // 84 keys in ALL_KEYS order, so colours are addressed by index, not by slot.
+    const int rowLengths[] = { 16, 16, 16, 13, 13, 10 };
+    const QMap<int, int> columnOffsets { { 65, 1 }, { 83, 3 }, { 84, 3 } };
+    QVector<QPoint> coords;
+    int index = 0;
+    for (int row = 0; row < 6; ++row) {
+        int shift = 0;
+        for (int col = 0; col < rowLengths[row]; ++col) {
+            const int slot = MusicSlots.value(index++);
+            shift += columnOffsets.value(slot, 0);
+            coords.append(QPoint(std::min(15, col + shift), row));
+        }
+    }
+    m_musicRenderer.setCoords(coords);
+    m_musicRenderer.reset();
 }
 
 Daemon::~Daemon()
@@ -232,10 +224,13 @@ Daemon::~Daemon()
     if (m_simulating && m_transport.isOpen())
         m_transport.sendOneWay(proto::SimulationOff);
     m_musicTimer.stop();
-    if (m_musicRecord.state() != QProcess::NotRunning) {
-        m_musicRecord.kill();
-        m_musicRecord.waitForFinished(300);
+    for (const MusicCapture &capture : m_musicCaptures) {
+        if (capture.process->state() != QProcess::NotRunning) {
+            capture.process->kill();
+            capture.process->waitForFinished(300);
+        }
     }
+    m_musicCaptures.clear();
     if (m_musicEnabled && m_transport.isOpen())
         m_transport.clearLedData();
 }
@@ -392,6 +387,10 @@ QJsonObject Daemon::musicJson() const
         {QStringLiteral("frames"), m_musicFrames},
         {QStringLiteral("error"), m_musicError},
         {QStringLiteral("bands"), bands},
+        {QStringLiteral("mode"), m_musicConfig.mode},
+        {QStringLiteral("bgMode"), m_musicConfig.bgMode},
+        {QStringLiteral("sensitivity"), m_musicConfig.sensitivity},
+        {QStringLiteral("bgBrightness"), m_musicConfig.bgBrightness},
     };
 }
 
@@ -427,19 +426,26 @@ bool Daemon::musicSources(QJsonArray *sources, QString *error)
         });
     }
 
-    // A restarted player leaves its old node behind; keep the newest one by serial,
-    // because node ids are reused while serials only grow.
+    // A restarted player leaves its old node behind: of two nodes with the same app
+    // and media keep the running one, then the newest by serial. Serial alone is not
+    // enough, because an idle leftover can have a higher serial than the live node.
     QJsonArray deduped;
     for (int i = 0; i < out.size(); ++i) {
         const QJsonObject candidate = out.at(i).toObject();
+        const bool candidateRunning = candidate.value(QStringLiteral("running")).toBool();
+        const qint64 candidateSerial = candidate.value(QStringLiteral("serial")).toVariant().toLongLong();
         bool superseded = false;
         for (int j = 0; j < out.size(); ++j) {
             if (i == j)
                 continue;
             const QJsonObject other = out.at(j).toObject();
-            if (other.value(QStringLiteral("app")) == candidate.value(QStringLiteral("app"))
-                && other.value(QStringLiteral("media")) == candidate.value(QStringLiteral("media"))
-                && other.value(QStringLiteral("serial")).toVariant().toLongLong() > candidate.value(QStringLiteral("serial")).toVariant().toLongLong()) {
+            if (other.value(QStringLiteral("app")) != candidate.value(QStringLiteral("app"))
+                || other.value(QStringLiteral("media")) != candidate.value(QStringLiteral("media")))
+                continue;
+            const bool otherRunning = other.value(QStringLiteral("running")).toBool();
+            const qint64 otherSerial = other.value(QStringLiteral("serial")).toVariant().toLongLong();
+            if ((otherRunning && !candidateRunning)
+                || (otherRunning == candidateRunning && otherSerial > candidateSerial)) {
                 superseded = true;
                 break;
             }
@@ -448,8 +454,42 @@ bool Daemon::musicSources(QJsonArray *sources, QString *error)
             deduped.append(candidate);
     }
 
+    // The UI selects an application, not a tab: one entry per app, with every
+    // distinct stream of that app captured and summed together.
+    QVector<QJsonObject> groups;
+    QMap<QString, int> groupIndex;
+    for (const QJsonValue &value : deduped) {
+        const QJsonObject stream = value.toObject();
+        const QString app = stream.value(QStringLiteral("app")).toString();
+        int index = groupIndex.value(app, -1);
+        if (index < 0) {
+            index = groups.size();
+            groupIndex.insert(app, index);
+            groups.append(QJsonObject {
+                {QStringLiteral("app"), app},
+                {QStringLiteral("binary"), stream.value(QStringLiteral("binary"))},
+                {QStringLiteral("nodeId"), stream.value(QStringLiteral("nodeId"))},
+                {QStringLiteral("nodes"), QJsonArray()},
+                {QStringLiteral("running"), false},
+                {QStringLiteral("count"), 0},
+            });
+        }
+        QJsonObject group = groups.at(index);
+        QJsonArray nodes = group.value(QStringLiteral("nodes")).toArray();
+        nodes.append(stream.value(QStringLiteral("nodeId")));
+        group[QStringLiteral("nodes")] = nodes;
+        group[QStringLiteral("count")] = nodes.size();
+        if (stream.value(QStringLiteral("running")).toBool())
+            group[QStringLiteral("running")] = true;
+        groups[index] = group;
+    }
+
+    QJsonArray grouped;
+    for (const QJsonObject &group : groups)
+        grouped.append(group);
+
     if (sources)
-        *sources = deduped;
+        *sources = grouped;
     return true;
 }
 
@@ -462,55 +502,110 @@ void Daemon::startMusic(int nodeId, const QString &app, const QString &media, QS
     }
     stopMusic(false);
 
-    m_musicPcm.clear();
     m_musicBands = QVector<double>(MusicBands.size(), 0.0);
     m_musicQuietTicks = 0;
     m_musicLevel = 0;
     m_musicFrames = 0;
     m_musicError.clear();
-    m_musicNodeId = nodeId;
-    m_musicApp = app;
     m_musicMedia = media;
+    m_musicRenderer.reset();
 
-    m_musicRecord.setProcessChannelMode(QProcess::SeparateChannels);
-    m_musicRecord.start(QStringLiteral("pw-record"), {
-        QStringLiteral("-P"), QStringLiteral("node.autoconnect=false node.name=caelestia-io-type84-music"),
-        QStringLiteral("--format"), QStringLiteral("s16"),
-        QStringLiteral("--rate"), QStringLiteral("48000"),
-        QStringLiteral("--channels"), QStringLiteral("2"),
-        QStringLiteral("-"),
-    });
-    if (!m_musicRecord.waitForStarted(2000)) {
-        m_musicError = QStringLiteral("pw-record failed");
+    const QJsonArray dump = pwDump();
+    QString targetApp = app;
+    if (targetApp.isEmpty()) {
+        for (const QJsonValue &value : dump) {
+            const QJsonObject object = value.toObject();
+            if (object.value(QStringLiteral("id")).toVariant().toInt() != nodeId)
+                continue;
+            const QJsonObject props = object.value(QStringLiteral("info")).toObject().value(QStringLiteral("props")).toObject();
+            targetApp = props.value(QStringLiteral("application.name")).toString(props.value(QStringLiteral("node.name")).toString());
+            break;
+        }
+    }
+    if (targetApp.isEmpty()) {
         if (error)
-            *error = m_musicError;
-        m_musicRecord.kill();
+            *error = QStringLiteral("no_source");
         return;
     }
 
-    int recordNode = 0;
-    for (int attempt = 0; attempt < 25 && recordNode == 0; ++attempt) {
-        QThread::msleep(80);
-        recordNode = findRecordNode();
+    struct Stream {
+        int id;
+        QString media;
+        qint64 serial;
+        bool running;
+    };
+    QVector<Stream> streams;
+    for (const QJsonValue &value : dump) {
+        const QJsonObject object = value.toObject();
+        const QJsonObject info = object.value(QStringLiteral("info")).toObject();
+        const QJsonObject props = info.value(QStringLiteral("props")).toObject();
+        if (props.value(QStringLiteral("media.class")).toString() != QStringLiteral("Stream/Output/Audio"))
+            continue;
+        const QString streamApp = props.value(QStringLiteral("application.name")).toString(props.value(QStringLiteral("node.name")).toString());
+        if (streamApp != targetApp)
+            continue;
+        streams.append(Stream {
+            object.value(QStringLiteral("id")).toVariant().toInt(),
+            props.value(QStringLiteral("media.name")).toString(),
+            props.value(QStringLiteral("object.serial")).toVariant().toLongLong(),
+            info.value(QStringLiteral("state")).toString() == QStringLiteral("running"),
+        });
     }
-    if (recordNode == 0) {
-        m_musicError = QStringLiteral("capture node not ready");
+
+    // Same media name means the player restarted and left its old node behind:
+    // keep the running one, then the newest serial.
+    QVector<int> nodes;
+    for (int i = 0; i < streams.size(); ++i) {
+        bool superseded = false;
+        for (int j = 0; j < streams.size() && !superseded; ++j) {
+            if (i == j || streams.at(j).media != streams.at(i).media)
+                continue;
+            const Stream &other = streams.at(j);
+            const Stream &candidate = streams.at(i);
+            if ((other.running && !candidate.running)
+                || (other.running == candidate.running && other.serial > candidate.serial))
+                superseded = true;
+        }
+        if (!superseded && streams.at(i).running)
+            nodes.append(streams.at(i).id);
+    }
+    if (nodes.isEmpty()) {
         if (error)
-            *error = m_musicError;
-        m_musicRecord.kill();
-        m_musicRecord.waitForFinished(300);
+            *error = QStringLiteral("no_source");
         return;
     }
-    m_musicRecNodeId = recordNode;
 
-    QProcess link;
-    link.start(QStringLiteral("pw-link"), {QString::number(nodeId), QString::number(recordNode)});
-    if (!link.waitForFinished(2000) || link.exitCode() != 0) {
-        m_musicError = QStringLiteral("pw-link failed: %1").arg(QString::fromLocal8Bit(link.readAllStandardError()).trimmed());
+    m_musicApp = targetApp;
+    m_musicNodeId = nodes.first();
+    for (int id : nodes) {
+        auto *process = new QProcess(this);
+        process->setProcessChannelMode(QProcess::SeparateChannels);
+        process->start(QStringLiteral("pw-cat"), {
+            QStringLiteral("--record"),
+            QStringLiteral("--raw"),
+            QStringLiteral("--target"),
+            QString::number(id),
+            QStringLiteral("-P"),
+            QStringLiteral("stream.capture.sink=true node.passive=true"),
+            QStringLiteral("--format"),
+            QStringLiteral("s16"),
+            QStringLiteral("--rate"),
+            QStringLiteral("48000"),
+            QStringLiteral("--channels"),
+            QStringLiteral("2"),
+            QStringLiteral("-"),
+        });
+        if (!process->waitForStarted(2000)) {
+            process->deleteLater();
+            continue;
+        }
+        connect(process, &QProcess::readyReadStandardOutput, this, &Daemon::readMusicAudio);
+        m_musicCaptures.append(MusicCapture { process, {} });
+    }
+    if (m_musicCaptures.isEmpty()) {
+        m_musicError = QStringLiteral("pw-cat failed");
         if (error)
             *error = m_musicError;
-        m_musicRecord.kill();
-        m_musicRecord.waitForFinished(300);
         return;
     }
 
@@ -522,11 +617,14 @@ void Daemon::startMusic(int nodeId, const QString &app, const QString &media, QS
 void Daemon::stopMusic(bool sendClear, const QString &reason)
 {
     m_musicTimer.stop();
-    if (m_musicRecord.state() != QProcess::NotRunning) {
-        m_musicRecord.kill();
-        m_musicRecord.waitForFinished(300);
+    for (const MusicCapture &capture : m_musicCaptures) {
+        if (capture.process->state() != QProcess::NotRunning) {
+            capture.process->kill();
+            capture.process->waitForFinished(300);
+        }
+        capture.process->deleteLater();
     }
-    m_musicRecord.close();
+    m_musicCaptures.clear();
 
     if (sendClear && m_transport.isOpen())
         m_transport.clearLedData();
@@ -534,8 +632,6 @@ void Daemon::stopMusic(bool sendClear, const QString &reason)
     const bool wasEnabled = m_musicEnabled;
     m_musicEnabled = false;
     m_musicNodeId = 0;
-    m_musicRecNodeId = 0;
-    m_musicPcm.clear();
     m_musicBands = QVector<double>(MusicBands.size(), 0.0);
     m_musicLevel = 0;
     m_musicQuietTicks = 0;
@@ -548,10 +644,16 @@ void Daemon::stopMusic(bool sendClear, const QString &reason)
 
 void Daemon::readMusicAudio()
 {
-    m_musicPcm.append(m_musicRecord.readAllStandardOutput());
-    constexpr int Keep = 48000 * 4 / 2;
-    if (m_musicPcm.size() > Keep)
-        m_musicPcm.remove(0, m_musicPcm.size() - Keep);
+    auto *process = qobject_cast<QProcess *>(sender());
+    for (MusicCapture &capture : m_musicCaptures) {
+        if (capture.process != process)
+            continue;
+        capture.pcm.append(process->readAllStandardOutput());
+        constexpr int Keep = 48000 * 4 / 2;
+        if (capture.pcm.size() > Keep)
+            capture.pcm.remove(0, capture.pcm.size() - Keep);
+        return;
+    }
 }
 
 void Daemon::sendMusicTick()
@@ -562,33 +664,73 @@ void Daemon::sendMusicTick()
         stopMusic(false, QStringLiteral("no_device"));
         return;
     }
-    if (m_musicPcm.size() < 4096)
+    constexpr int Bytes = 4096;
+    QVector<int> mixed(Bytes / 2, 0);
+    bool any = false;
+    for (MusicCapture &capture : m_musicCaptures) {
+        if (capture.pcm.size() < Bytes)
+            continue;
+        const QByteArray chunk = capture.pcm.right(Bytes);
+        capture.pcm.clear();
+        const auto *samples = reinterpret_cast<const qint16 *>(chunk.constData());
+        for (int i = 0; i < Bytes / 2; ++i)
+            mixed[i] += samples[i];
+        any = true;
+    }
+    if (!any)
         return;
 
-    const QByteArray window = m_musicPcm.right(4096);
-    m_musicPcm.clear();
+    QByteArray window(Bytes, 0);
+    auto *samples = reinterpret_cast<qint16 *>(window.data());
+    for (int i = 0; i < Bytes / 2; ++i)
+        samples[i] = static_cast<qint16>(std::clamp(mixed.at(i), -32768, 32767));
 
-    const auto *samples = reinterpret_cast<const qint16 *>(window.constData());
     constexpr int Frames = 1024;
     QVector<double> mono(Frames);
     double energy = 0;
     for (int i = 0; i < Frames; ++i) {
         const double left = samples[i * 2];
         const double right = samples[i * 2 + 1];
-        mono[i] = (left + right) / 65536.0;
+        mono[i] = (left + right) / 2.0;
         energy += mono[i] * mono[i];
     }
-    const double rms = std::sqrt(energy / Frames);
+    const double rawRms = std::sqrt(energy / Frames);
+    const double sensMul = 0.32 + (std::clamp(m_musicConfig.sensitivity, 1, 100) / 100.0) * 2.45;
 
-    for (int i = 0; i < MusicBands.size(); ++i) {
-        const double magnitude = goertzel(mono, MusicBands.at(i), 48000.0);
-        const double db = 20.0 * std::log10(magnitude + 1e-9);
-        const double value = std::clamp((db + 55.0) / 55.0, 0.0, 1.0);
-        m_musicBands[i] = std::max(value, m_musicBands.at(i) * 0.82);
+    double amp = 0;
+    if (rawRms >= 38.0) {
+        amp = std::min(1.0, std::pow((rawRms / 9500.0) * sensMul, 0.72));
+
+        // 16 Goertzel bins over the last 256 samples (21 ms at 48 kHz), Hann
+        // window, same frequencies and pink-slope gains as the prototype.
+        constexpr int Window = 256;
+        QVector<double> windowed(Window);
+        const int start = Frames - Window;
+        for (int i = 0; i < Window; ++i) {
+            const double hann = 0.5 - 0.5 * std::cos(2.0 * M_PI * i / (Window - 1));
+            windowed[i] = (mono.at(start + i) / 32768.0) * hann;
+        }
+        constexpr double invLength = 2.0 / Window;
+        for (int i = 0; i < MusicBands.size(); ++i) {
+            const double freq = MusicBands.at(i);
+            const double coeff = 2.0 * std::cos(2.0 * M_PI * freq / 48000.0);
+            double s1 = 0;
+            double s2 = 0;
+            for (double value : windowed) {
+                const double s0 = value + coeff * s1 - s2;
+                s2 = s1;
+                s1 = s0;
+            }
+            const double power = std::max(0.0, s1 * s1 + s2 * s2 - coeff * s1 * s2);
+            const double magnitude = std::sqrt(power) * invLength * MusicBandGains[i] * (4.2 * sensMul);
+            m_musicBands[i] = std::min(1.0, std::pow(magnitude, 0.68));
+        }
+    } else {
+        std::fill(m_musicBands.begin(), m_musicBands.end(), 0.0);
     }
-    m_musicLevel = std::min(1.0, rms * 12.0);
+    m_musicLevel = amp;
 
-    if (rms < 0.0025)
+    if (rawRms < 38.0)
         ++m_musicQuietTicks;
     else
         m_musicQuietTicks = 0;
@@ -597,6 +739,7 @@ void Daemon::sendMusicTick()
         return;
     }
 
+    const QVector<LedColor> colors = m_musicRenderer.render(amp, m_musicBands, m_musicConfig);
     QByteArray frame;
     if (m_transport.isDongle()) {
         frame.resize(MusicSlots.size() * 2);
@@ -604,8 +747,7 @@ void Daemon::sendMusicTick()
         frame.resize(MusicSlots.size() * 4);
     }
     for (int i = 0; i < MusicSlots.size(); ++i) {
-        const double value = 0.06 + 0.94 * m_musicBands.at(i % m_musicBands.size());
-        const Rgb color = hsvColor(static_cast<double>(i % m_musicBands.size()) / m_musicBands.size(), 0.9, value);
+        const LedColor color = colors.value(i, {0, 0, 0});
         const int r = color.r;
         const int g = color.g;
         const int b = color.b;
@@ -1192,6 +1334,12 @@ QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QSt
     if (method == QStringLiteral("music.get"))
         return musicJson();
 
+    if (method == QStringLiteral("music.configure")) {
+        applyMusicConfig(&m_musicConfig, params);
+        publish();
+        return musicJson();
+    }
+
     if (method == QStringLiteral("music.stop")) {
         stopMusic(true);
         return musicJson();
@@ -1230,6 +1378,7 @@ QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QSt
         }
 
         QString error;
+        applyMusicConfig(&m_musicConfig, params);
         startMusic(nodeId, app, media, &error);
         if (!m_musicEnabled) {
             if (errorCode)

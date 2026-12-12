@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.21)
 
-project(caelestia-io-type84 VERSION 0.14.2 LANGUAGES CXX)
+project(caelestia-io-type84 VERSION 0.16.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 
@@ -15,6 +15,7 @@ set(DAEMON_SOURCES
     daemon/HidDiscovery.cpp
     daemon/HidTransport.cpp
     daemon/IpcServer.cpp
+    daemon/MusicRenderer.cpp
     daemon/ProtocolIds.cpp
     daemon/main.cpp
 )
