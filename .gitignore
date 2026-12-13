@@ -14,3 +14,7 @@ settings.json
 *.key
 api.key
 tests/run/lib/
+
+# Only README is published; internal notes stay local.
+*.md
+!README.md
