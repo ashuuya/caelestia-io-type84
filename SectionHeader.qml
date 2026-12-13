@@ -10,7 +10,7 @@ Text {
     property bool first: false
 
     Layout.fillWidth: true
-    Layout.topMargin: root.first ? 0 : Tokens.spacing.large
+    Layout.topMargin: root.first ? 0 : Tokens.spacing.large - (root.parent && root.parent.spacing !== undefined ? root.parent.spacing : 0)
     Layout.bottomMargin: Tokens.spacing.extraSmall
     Layout.leftMargin: Tokens.padding.small
 

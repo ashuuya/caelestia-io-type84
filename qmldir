@@ -7,14 +7,12 @@ singleton ProfileStore 1.0 ProfileStore.qml
 CsButton 1.0 CsButton.qml
 CsComboBox 1.0 CsComboBox.qml
 CsDialog 1.0 CsDialog.qml
-CsFadeListView 1.0 CsFadeListView.qml
 CsMenu 1.0 CsMenu.qml
 CsFadeMask 1.0 CsFadeMask.qml
 CsIcon 1.0 CsIcon.qml
 CsLoadingIndicator 1.0 CsLoadingIndicator.qml
 CsProgressBar 1.0 CsProgressBar.qml
 CsSearchBar 1.0 CsSearchBar.qml
-CsScrollField 1.0 CsScrollField.qml
 CsSegmentedButtons 1.0 CsSegmentedButtons.qml
 CsSlider 1.0 CsSlider.qml
 CsStateLayer 1.0 CsStateLayer.qml

@@ -17,9 +17,9 @@ MultiEffect {
     readonly property bool canScroll: root.flickable !== null && root.flickable.contentHeight > root.flickable.height + 1
     property real topFade: root.canScroll && root.flickable.contentY > 1 ? 1 : 0
     property real bottomFade: root.canScroll && root.flickable.contentY < root.flickable.contentHeight - root.flickable.height - 1 ? 1 : 0
-    readonly property real topEdge: Math.max(0.0001, root.topFade * root.fadeAmount)
-    readonly property real bottomEdge: 1 - Math.max(0.0001, root.bottomFade * root.fadeAmount)
 
+    // The band keeps a fixed size and only its alpha follows the scroll, so the
+    // edge dissolves instead of the band growing into the content.
     maskEnabled: root.canScroll
     maskSpreadAtMin: 1
     maskThresholdMin: 0.5
@@ -51,19 +51,19 @@ MultiEffect {
 
             GradientStop {
                 position: 0
-                color: Qt.rgba(0, 0, 0, root.topFade > 0 ? 0 : 1)
+                color: Qt.rgba(0, 0, 0, 1 - root.topFade)
             }
             GradientStop {
-                position: root.topEdge
+                position: root.fadeAmount
                 color: Qt.rgba(0, 0, 0, 1)
             }
             GradientStop {
-                position: root.bottomEdge
+                position: 1 - root.fadeAmount
                 color: Qt.rgba(0, 0, 0, 1)
             }
             GradientStop {
                 position: 1
-                color: Qt.rgba(0, 0, 0, root.bottomFade > 0 ? 0 : 1)
+                color: Qt.rgba(0, 0, 0, 1 - root.bottomFade)
             }
         }
     }

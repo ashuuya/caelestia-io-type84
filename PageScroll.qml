@@ -11,11 +11,43 @@ Flickable {
 
     default property alias content: column.data
 
+    property bool doneFakeFlick: false
+
     clip: true
-    boundsBehavior: Flickable.StopAtBounds
     contentWidth: width
-    contentHeight: column.implicitHeight + root.bottomMargin
+    contentHeight: column.implicitHeight
     bottomMargin: Tokens.padding.extraLarge
+    maximumFlickVelocity: 3000
+    flickableDirection: Flickable.VerticalFlick
+
+    // Same rebound as Caelestia's StyledFlickable: one extra fling makes the
+    // spring settle with the system motion instead of snapping back.
+    rebound: Transition {
+        NumberAnimation {
+            properties: "x,y"
+            duration: Tokens.anim.durations.expressiveDefaultSpatial
+            easing: Tokens.anim.expressiveDefaultSpatial
+        }
+
+        onRunningChanged: {
+            if (!running && !root.doneFakeFlick) {
+                root.doneFakeFlick = true;
+                root.flick(1, 1);
+                root.flick(-1, -1);
+                Qt.callLater(() => root.cancelFlick());
+            }
+        }
+    }
+
+    TapHandler {
+        onTapped: root.focus = true
+    }
+
+    Timer {
+        running: root.doneFakeFlick
+        interval: 10
+        onTriggered: root.doneFakeFlick = false
+    }
 
     layer.enabled: true
     layer.effect: CsFadeMask {
@@ -27,6 +59,6 @@ Flickable {
 
         x: Math.max(0, (root.width - Math.min(root.width, Tokens.sizes.nexus.maxContentWidth)) / 2)
         width: Math.min(root.width, Tokens.sizes.nexus.maxContentWidth)
-        spacing: 1
+        spacing: Tokens.spacing.extraSmall / 2
     }
 }

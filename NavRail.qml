@@ -62,15 +62,47 @@ Item {
     Flickable {
         id: scroller
 
+        property bool doneFakeFlick: false
+
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: header.bottom
         anchors.bottom: parent.bottom
-        anchors.topMargin: Tokens.spacing.medium
+        anchors.topMargin: Tokens.padding.large
         clip: true
-        boundsBehavior: Flickable.StopAtBounds
         contentWidth: width
         contentHeight: list.implicitHeight
+        bottomMargin: Tokens.padding.large
+        maximumFlickVelocity: 3000
+        flickableDirection: Flickable.VerticalFlick
+
+        // Same rebound as the page body, like Caelestia's StyledFlickable.
+        rebound: Transition {
+            NumberAnimation {
+                properties: "x,y"
+                duration: Tokens.anim.durations.expressiveDefaultSpatial
+                easing: Tokens.anim.expressiveDefaultSpatial
+            }
+
+            onRunningChanged: {
+                if (!running && !scroller.doneFakeFlick) {
+                    scroller.doneFakeFlick = true;
+                    scroller.flick(1, 1);
+                    scroller.flick(-1, -1);
+                    Qt.callLater(() => scroller.cancelFlick());
+                }
+            }
+        }
+
+        TapHandler {
+            onTapped: scroller.focus = true
+        }
+
+        Timer {
+            running: scroller.doneFakeFlick
+            interval: 10
+            onTriggered: scroller.doneFakeFlick = false
+        }
 
         layer.enabled: true
         layer.effect: CsFadeMask {

@@ -51,6 +51,24 @@ MouseArea {
             root.attachToOverlay();
     }
 
+    // The page scrolls by moving the Flickable's content item, which does not
+    // notify TransformWatcher; the anchor points depend on its offset so they
+    // follow the button while the list scrolls.
+    readonly property var scroller: {
+        let p = root.attachTo ? root.attachTo.parent : null;
+        while (p && !(p instanceof Flickable))
+            p = p.parent;
+        return p;
+    }
+    readonly property point anchorTopLeft: {
+        const offset = root.scroller ? root.scroller.contentX + root.scroller.contentY : -1;
+        return offset >= 0 && root.attachTo ? root.attachTo.mapToItem(root.parent, 0, 0) : Qt.point(0, 0);
+    }
+    readonly property point anchorBottomRight: {
+        const offset = root.scroller ? root.scroller.contentX + root.scroller.contentY : -1;
+        return offset >= 0 && root.attachTo ? root.attachTo.mapToItem(root.parent, root.attachTo.width, root.attachTo.height) : Qt.point(0, 0);
+    }
+
     enabled: expanded
     hoverEnabled: expanded
     cursorShape: expanded ? Qt.ArrowCursor : undefined
@@ -77,22 +95,19 @@ MouseArea {
         id: menu
 
         x: {
-            root.attachTo.mapToItem(root.parent, 0, 0);
-            let off = root.attachSideX === CsMenu.Left ? 0 : root.attachTo.width;
-            if (root.thisSideX === CsMenu.Right)
-                off -= width;
-            return root.attachTo.mapToItem(root.parent, off, 0).x + root.marginX;
+            const side = root.attachSideX === CsMenu.Left ? root.anchorTopLeft : root.anchorBottomRight;
+            return side.x - (root.thisSideX === CsMenu.Right ? width : 0) + root.marginX;
         }
         y: {
-            root.attachTo.mapToItem(root.parent, 0, 0);
-            let off = root.attachSideY === CsMenu.Top ? 0 : root.attachTo.height;
-            if (root.thisSideY === CsMenu.Bottom)
-                off -= height;
-            return root.attachTo.mapToItem(root.parent, 0, off).y + root.marginY;
+            const side = root.attachSideY === CsMenu.Top ? root.anchorTopLeft : root.anchorBottomRight;
+            return side.y - (root.thisSideY === CsMenu.Bottom ? height : 0) + root.marginY;
         }
 
         radius: Tokens.rounding.large
         color: Colours.colours.surfaceContainerLow
+        // The closing surface still animates its scale for a moment; without this
+        // it keeps swallowing clicks on whatever lies under it.
+        enabled: root.expanded
 
         implicitWidth: Math.max(root.attachTo.width, column.implicitWidth + column.anchors.margins * 2)
         implicitHeight: column.implicitHeight + column.anchors.margins * 2
