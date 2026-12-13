@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Navigation rail, modelled on the Caelestia settings window: identity on top,
-// one line per section, settings pinned to the bottom.
+// one scrolling segment per section, Settings among them.
 
 import QtQuick
 import QtQuick.Layouts
@@ -15,85 +15,89 @@ Item {
     property var items: []
     signal selected(string id)
 
-    ColumnLayout {
-        id: top
+    RowLayout {
+        id: header
 
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        spacing: Tokens.spacing.extraSmall
+        spacing: Tokens.spacing.medium
 
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.bottomMargin: Tokens.spacing.medium
-            spacing: Tokens.spacing.medium
+        Rectangle {
+            implicitWidth: Tokens.font.body.medium.pointSize * 2.4
+            implicitHeight: implicitWidth
+            radius: Tokens.rounding.full
+            color: Colours.layer(Colours.colours.surfaceContainerHigh, 1)
 
-            Rectangle {
-                implicitWidth: Tokens.font.body.medium.pointSize * 2.4
-                implicitHeight: implicitWidth
-                radius: Tokens.rounding.full
-                color: Colours.layer(Colours.colours.surfaceContainerHigh, 1)
-
-                CsIcon {
-                    anchors.centerIn: parent
-                    text: "keyboard"
-                    color: Colours.colours.primary
-                    fontStyle: Tokens.font.icon.medium
-                }
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 0
-
-                Text {
-                    Layout.fillWidth: true
-                    text: I18n.t("app.name")
-                    color: Colours.colours.onSurface
-                    font: Tokens.font.title.small
-                    elide: Text.ElideRight
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    text: I18n.t("app.subtitle")
-                    color: Colours.colours.onSurfaceVariant
-                    font: Tokens.font.label.small
-                    elide: Text.ElideRight
-                }
+            CsIcon {
+                anchors.centerIn: parent
+                text: "keyboard"
+                color: Colours.colours.primary
+                fontStyle: Tokens.font.icon.medium
             }
         }
 
-        Repeater {
-            model: root.items
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 0
 
-            NavItem {
+            Text {
                 Layout.fillWidth: true
-                first: index === 0
-                last: index === root.items.length - 1
-                icon: modelData.icon
-                label: modelData.label
-                description: modelData.description
-                current: root.current === modelData.id
-                onClicked: root.selected(modelData.id)
+                text: I18n.t("app.name")
+                color: Colours.colours.onSurface
+                font: Tokens.font.title.small
+                elide: Text.ElideRight
+            }
+
+            Text {
+                Layout.fillWidth: true
+                text: I18n.t("app.subtitle")
+                color: Colours.colours.onSurfaceVariant
+                font: Tokens.font.label.small
+                elide: Text.ElideRight
             }
         }
     }
 
-    NavItem {
-        id: settingsItem
+    Flickable {
+        id: scroller
 
         anchors.left: parent.left
         anchors.right: parent.right
+        anchors.top: header.bottom
         anchors.bottom: parent.bottom
-        first: true
-        last: true
+        anchors.topMargin: Tokens.spacing.medium
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        contentWidth: width
+        contentHeight: list.implicitHeight
 
-        icon: "settings"
-        label: I18n.t("nav.settings")
-        description: I18n.t("nav.settings.desc")
-        current: root.current === "settings"
-        onClicked: root.selected("settings")
+        layer.enabled: true
+        layer.effect: CsFadeMask {
+            flickable: scroller
+        }
+
+        ColumnLayout {
+            id: list
+
+            width: scroller.width
+            spacing: Tokens.spacing.extraSmall
+
+            Repeater {
+                model: root.items
+
+                NavItem {
+                    Layout.fillWidth: true
+                    first: index === 0
+                    last: index === root.items.length - 1
+                    icon: modelData.icon
+                    label: modelData.label
+                    description: modelData.description
+                    current: root.current === modelData.id
+                    onClicked: root.selected(modelData.id)
+                }
+            }
+        }
     }
 
     component NavItem: Rectangle {

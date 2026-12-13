@@ -432,6 +432,7 @@ PageScroll {
             id: brightnessSlider
 
             implicitWidth: Tokens.font.body.medium.pointSize * 14
+            showStops: true
             stops: root.levels
             value: root.led.brightness ?? 0
             valueText: String(Math.round(value))
@@ -448,6 +449,7 @@ PageScroll {
             id: speedSlider
 
             implicitWidth: Tokens.font.body.medium.pointSize * 14
+            showStops: true
             stops: root.levels
             value: root.led.speed ?? 0
             valueText: String(Math.round(value))

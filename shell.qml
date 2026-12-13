@@ -93,8 +93,7 @@ ShellRoot {
         target: "caelestia-io-type84"
 
         function show(): void {
-            if (windowLoader.item)
-                windowLoader.item.showWindow();
+            root.showWindow();
         }
 
         function hide(): void {
@@ -105,13 +104,29 @@ ShellRoot {
         function toggle(): void {
             if (root._quitting)
                 return;
-            if (windowLoader.item)
-                windowLoader.item.toggleWindow();
+            if (root.windowVisible)
+                windowLoader.item.hideWindow();
+            else
+                root.showWindow();
         }
 
         function quit(): void {
             root.quitApp();
         }
+    }
+
+    readonly property bool windowVisible: windowLoader.item !== null && windowLoader.item.visible
+
+    // The compositor keeps the last surface size, so a window object that was
+    // resized once stays that size forever. Rebuilding it makes it map at the
+    // size derived from the screen again.
+    function showWindow(): void {
+        if (!windowLoader.item)
+            return;
+        if (root.windowVisible)
+            return;
+        windowLoader.sourceComponent = null;
+        Qt.callLater(() => windowLoader.sourceComponent = windowComponent);
     }
 
     function quitApp() {

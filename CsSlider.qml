@@ -24,8 +24,9 @@ Item {
     // Stops and the handle keep clear of the rounded ends.
     readonly property real inset: Tokens.padding.large
     readonly property real trackWidth: Math.max(0, root.width - root.inset * 2)
-    readonly property real fraction: root.fractionOf(root.shownValue)
-    readonly property real handleX: root.inset + Math.max(0, Math.min(root.trackWidth - root.handleWidth, root.fraction * (root.trackWidth - root.handleWidth)))
+    // The only animated value: the track and handle are plain bindings of it.
+    property real shownFraction: root.fractionOf(root.shownValue)
+    readonly property real handleX: root.inset + Math.max(0, Math.min(root.trackWidth - root.handleWidth, root.shownFraction * (root.trackWidth - root.handleWidth)))
     readonly property real activeEnd: Math.max(root.inset, root.handleX - root.gap)
     readonly property real inactiveStart: Math.min(root.width - root.inset, root.handleX + root.handleWidth + root.gap)
 
@@ -41,7 +42,9 @@ Item {
     // Discrete controls (rates, counts) round to whole stops; continuous ones
     // (dead zones) keep the interpolated fraction.
     property bool integerStops: true
-    property bool showStops: true
+    // Stop dots are only meaningful where stops are real levels; continuous
+    // sliders leave them off.
+    property bool showStops: false
 
     signal moved(real value)
 
@@ -51,6 +54,16 @@ Item {
 
     onValueChanged: root.shownValue = root.value
     Component.onCompleted: Qt.callLater(() => root.animate = true)
+
+    // One animation fills the value; the handle and the remaining track follow
+    // it, so the track ends never move.
+    Behavior on shownFraction {
+        enabled: !dragArea.pressed && root.animate
+        NumberAnimation {
+            duration: Tokens.anim.durations.expressiveFastEffects
+            easing: Tokens.anim.expressiveFastEffects
+        }
+    }
 
     function valueAt(f) {
         const n = root.stops.length;
@@ -87,14 +100,6 @@ Item {
         height: root.trackHeight
         radius: root.trackShape
         color: root.ready ? root.palette.colours.primary : "transparent"
-
-        Behavior on width {
-            enabled: !dragArea.pressed && root.animate
-            NumberAnimation {
-                duration: Tokens.anim.durations.expressiveFastEffects
-                easing: Tokens.anim.expressiveFastEffects
-            }
-        }
     }
 
     Rectangle {
@@ -106,22 +111,6 @@ Item {
         height: root.trackHeight
         radius: root.trackShape
         color: root.ready ? root.palette.colours.secondaryContainer : "transparent"
-
-        Behavior on x {
-            enabled: !dragArea.pressed && root.animate
-            NumberAnimation {
-                duration: Tokens.anim.durations.expressiveFastEffects
-                easing: Tokens.anim.expressiveFastEffects
-            }
-        }
-
-        Behavior on width {
-            enabled: !dragArea.pressed && root.animate
-            NumberAnimation {
-                duration: Tokens.anim.durations.expressiveFastEffects
-                easing: Tokens.anim.expressiveFastEffects
-            }
-        }
     }
 
     // Stop indicators sit on either track part. The first and last stops land on
@@ -159,14 +148,6 @@ Item {
         height: root.handleHeight
         radius: Tokens.rounding.full
         color: root.ready ? root.palette.colours.primary : "transparent"
-
-        Behavior on x {
-            enabled: !dragArea.pressed && root.animate
-            NumberAnimation {
-                duration: Tokens.anim.durations.expressiveFastEffects
-                easing: Tokens.anim.expressiveFastEffects
-            }
-        }
     }
 
     Rectangle {

@@ -17,6 +17,11 @@ Flickable {
     contentHeight: column.implicitHeight + root.bottomMargin
     bottomMargin: Tokens.padding.extraLarge
 
+    layer.enabled: true
+    layer.effect: CsFadeMask {
+        flickable: root
+    }
+
     ColumnLayout {
         id: column
 

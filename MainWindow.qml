@@ -30,7 +30,8 @@ FloatingWindow {
             { id: "advanced", icon: "tune", label: I18n.t("nav.advanced"), description: I18n.t("nav.advanced.desc") },
             { id: "keys", icon: "keyboard", label: I18n.t("nav.keys"), description: I18n.t("nav.keys.desc") },
             { id: "macros", icon: "bolt", label: I18n.t("nav.macros"), description: I18n.t("nav.macros.desc") },
-            { id: "lighting", icon: "lightbulb", label: I18n.t("nav.lighting"), description: I18n.t("nav.lighting.desc") }
+            { id: "lighting", icon: "lightbulb", label: I18n.t("nav.lighting"), description: I18n.t("nav.lighting.desc") },
+            { id: "settings", icon: "settings", label: I18n.t("nav.settings"), description: I18n.t("nav.settings.desc") }
         ];
     }
 
@@ -39,23 +40,17 @@ FloatingWindow {
     title: "IO"
     Config.screen: win.screen ? win.screen.name : ""
     Tokens.screen: win.screen ? win.screen.name : ""
-    implicitWidth: Math.round(implicitHeight * Tokens.sizes.nexus.ratio)
-    implicitHeight: Math.round((win.screen ? win.screen.height : 1440) * Tokens.sizes.nexus.heightMult)
+    readonly property int naturalHeight: Math.round((win.screen ? win.screen.height : 1440) * Tokens.sizes.nexus.heightMult)
+    readonly property int naturalWidth: Math.round(win.naturalHeight * Tokens.sizes.nexus.ratio)
+    implicitWidth: win.naturalWidth
+    implicitHeight: win.naturalHeight
     minimumSize: Qt.size(Tokens.sizes.nexus.minWidth, Tokens.sizes.nexus.minHeight)
     color: Colours.ready ? Colours.layer(Colours.colours.surface, 0) : "transparent"
     surfaceFormat.opaque: false
     visible: true
 
-    function showWindow(): void {
-        win.visible = true;
-    }
-
     function hideWindow(): void {
         win.visible = false;
-    }
-
-    function toggleWindow(): void {
-        win.visible = !win.visible;
     }
 
     function selectSlot(slot, additive) {
@@ -112,7 +107,9 @@ FloatingWindow {
         group: blobGroup
         opacity: win.blobColour.a
         radius: Tokens.rounding.large
-        borderLeft: win.railWidth + Tokens.padding.large * 2
+        // Mirrors Caelestia Nexus: the cutout follows the nav rail's real
+        // geometry, including its margins.
+        borderLeft: navRail.width + navRail.anchors.margins * 2
         borderRight: Tokens.padding.medium
         borderTop: Tokens.padding.medium
         borderBottom: Tokens.padding.medium
@@ -184,16 +181,17 @@ FloatingWindow {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        anchors.leftMargin: Tokens.padding.extraLarge
-        anchors.rightMargin: Tokens.padding.extraLarge
-        anchors.topMargin: Tokens.padding.extraLarge
-        anchors.bottomMargin: Tokens.padding.extraLarge
+        // Same layout as Nexus Pages: the left inset is the nav rail margin
+        // plus the pane margin, so the title keeps the same distance from the
+        // cutout edge for any token values.
+        anchors.leftMargin: navRail.anchors.margins + anchors.margins
+        anchors.margins: Tokens.padding.extraLarge
         spacing: Tokens.spacing.medium
 
+        // The header spans the whole details pane: the title sits at its left
+        // edge, like Caelestia Nexus, while the deck and page stay centred.
         RowLayout {
             Layout.fillWidth: true
-            Layout.maximumWidth: win.contentMax
-            Layout.alignment: Qt.AlignHCenter
             Layout.rightMargin: closeBlob.implicitWidth + Tokens.padding.small
             spacing: Tokens.spacing.medium
 

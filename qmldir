@@ -8,6 +8,7 @@ CsButton 1.0 CsButton.qml
 CsComboBox 1.0 CsComboBox.qml
 CsDialog 1.0 CsDialog.qml
 CsFadeListView 1.0 CsFadeListView.qml
+CsFadeMask 1.0 CsFadeMask.qml
 CsIcon 1.0 CsIcon.qml
 CsLoadingIndicator 1.0 CsLoadingIndicator.qml
 CsProgressBar 1.0 CsProgressBar.qml
