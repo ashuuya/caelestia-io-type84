@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Select control: one tonal button with a trailing icon and an MD3 menu.
+// Select control, ported from Caelestia's SplitButton.qml: a tonal value
+// segment and a chevron segment that opens CsMenu.
 
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Layouts
+import Quickshell
 import Caelestia.Config
 
-Rectangle {
+Item {
     id: root
 
     property var options: []
@@ -16,142 +18,130 @@ Rectangle {
     readonly property string label: root.current ? root.current.text : root.placeholder
     signal selected(string value)
 
-    readonly property string widestOption: {
-        let text = "";
-        for (const option of root.options) {
-            if (option.text && option.text.length > text.length)
-                text = option.text;
-        }
-        return text;
-    }
-
-    Text {
-        id: optionProbe
-
-        visible: false
-        font: Tokens.font.body.medium
-        text: root.widestOption
-    }
-
-    implicitWidth: Math.max(Tokens.font.body.medium.pointSize * 7,
-        labelText.implicitWidth + arrowIcon.implicitWidth + Tokens.spacing.small + Tokens.padding.medium * 2)
-    implicitHeight: Math.max(labelText.implicitHeight, arrowIcon.implicitHeight) + Tokens.padding.small * 2
-    radius: stateLayer.pressed ? Tokens.rounding.large : Tokens.rounding.full
-    color: root.enabled ? Colours.layer(Colours.colours.surfaceContainerHigh, 0) : Qt.alpha(Colours.colours.onSurface, 0.12)
-    Behavior on radius {
-        NumberAnimation {
-            duration: Tokens.anim.durations.expressiveFastEffects
-            easing: Tokens.anim.standard
-        }
-    }
-
-    Behavior on color {
-        ColorAnimation {
-            duration: Tokens.anim.durations.small
-            easing: Tokens.anim.standard
-        }
-    }
+    implicitWidth: buttons.implicitWidth
+    implicitHeight: expandBtn.implicitHeight
 
     Row {
-        id: content
-
-        anchors.centerIn: parent
-        spacing: Tokens.spacing.small
-
-        Text {
-            id: labelText
-
-            width: Math.max(0, root.width - arrowIcon.width - content.spacing - Tokens.padding.medium * 2)
-            anchors.verticalCenter: parent.verticalCenter
-            text: root.label
-            color: root.enabled
-                ? (root.current ? Colours.colours.onSurface : Colours.colours.onSurfaceVariant)
-                : Qt.alpha(Colours.colours.onSurface, 0.38)
-            font: Tokens.font.label.medium
-            elide: Text.ElideRight
-        }
-
-        CsIcon {
-            id: arrowIcon
-
-            text: "unfold_more"
-            color: root.enabled ? Colours.colours.onSurfaceVariant : Qt.alpha(Colours.colours.onSurface, 0.38)
-        }
-    }
-
-    CsStateLayer {
-        id: stateLayer
+        id: buttons
 
         anchors.fill: parent
-        enabled: root.enabled
-        color: Colours.colours.onSurface
-        onClicked: popup.visible ? popup.close() : popup.open()
-    }
+        spacing: Math.floor(Tokens.spacing.extraSmall / 2)
 
-    Popup {
-        id: popup
+        Rectangle {
+            id: leftButton
 
-        x: root.width - width
-        y: root.height + Tokens.padding.extraSmall
-        width: Math.max(root.width, optionProbe.implicitWidth + Tokens.padding.medium * 2 + Tokens.padding.extraSmall * 2)
-        padding: Tokens.padding.extraSmall
-        closePolicy: Popup.CloseOnPressOutside | Popup.CloseOnEscape
+            implicitWidth: Math.max(0, textRow.implicitWidth + Tokens.padding.medium * 2)
+            implicitHeight: expandBtn.implicitHeight
+            height: buttons.height
+            radius: implicitHeight / 2
+            topRightRadius: Tokens.rounding.medium / 2
+            bottomRightRadius: Tokens.rounding.medium / 2
+            color: root.enabled ? Colours.colours.secondaryContainer : Qt.alpha(Colours.colours.onSurface, 0.1)
 
-        background: Rectangle {
-            radius: Tokens.rounding.large
-            color: Colours.colours.surfaceContainerLow
-            border.width: 1
-            border.color: Colours.colours.outlineVariant
-        }
+            CsStateLayer {
+                id: stateLayer
 
-        contentItem: ListView {
-            implicitHeight: Math.min(contentHeight, Tokens.font.body.medium.pointSize * 18)
-            clip: true
-            model: root.options
-            spacing: 1
+                anchors.fill: parent
+                radius: leftButton.radius
+                topRightRadius: leftButton.topRightRadius
+                bottomRightRadius: leftButton.bottomRightRadius
+                enabled: root.enabled
+                color: Colours.colours.onSecondaryContainer
+                onClicked: menu.expanded = !menu.expanded
+            }
 
-            delegate: Rectangle {
-                id: item
+            RowLayout {
+                id: textRow
 
-                required property var modelData
-
-                width: ListView.view.width
-                height: itemLabel.implicitHeight + Tokens.padding.medium * 2
-                radius: stateLayer.pressed ? Tokens.rounding.medium : (modelData.value === root.value ? Tokens.rounding.medium : Tokens.rounding.extraSmall)
-                color: modelData.value === root.value ? Colours.colours.secondaryContainer : "transparent"
-
-                Behavior on radius {
-                    NumberAnimation {
-                        duration: Tokens.anim.durations.expressiveFastEffects
-                        easing: Tokens.anim.standard
-                    }
-                }
+                anchors.centerIn: parent
+                anchors.horizontalCenterOffset: Math.floor(Tokens.padding.small / 4)
+                spacing: Tokens.spacing.small
 
                 Text {
-                    id: itemLabel
+                    id: labelText
 
-                    anchors.fill: parent
-                    anchors.leftMargin: Tokens.padding.medium
-                    anchors.rightMargin: Tokens.padding.medium
-                    verticalAlignment: Text.AlignVCenter
-                    text: item.modelData.text
-                    color: item.modelData.value === root.value ? Colours.colours.onSecondaryContainer : Colours.colours.onSurface
-                    font: Tokens.font.body.medium
+                    Layout.alignment: Qt.AlignVCenter
+                    text: root.label
+                    color: root.enabled ? Colours.colours.onSecondaryContainer : Qt.alpha(Colours.colours.onSurface, 0.38)
+                    font: Tokens.font.label.medium
                     elide: Text.ElideRight
-                }
-
-                CsStateLayer {
-                    id: stateLayer
-
-                    anchors.fill: parent
-                    radius: parent.radius
-                    onClicked: {
-                        root.value = item.modelData.value;
-                        root.selected(item.modelData.value);
-                        popup.close();
-                    }
                 }
             }
         }
+
+        Rectangle {
+            id: expandBtn
+
+            property real rad: menu.expanded ? implicitHeight / 2 : Tokens.rounding.medium / 2
+
+            implicitWidth: implicitHeight
+            implicitHeight: expandIcon.implicitHeight + Tokens.padding.small * 2
+            height: buttons.height
+            radius: implicitHeight / 2
+            topLeftRadius: rad
+            bottomLeftRadius: rad
+            color: root.enabled ? Colours.colours.secondaryContainer : Qt.alpha(Colours.colours.onSurface, 0.1)
+
+            Behavior on rad {
+                NumberAnimation {
+                    duration: Tokens.anim.durations.expressiveDefaultSpatial
+                    easing: Tokens.anim.expressiveDefaultSpatial
+                }
+            }
+
+            CsIcon {
+                id: expandIcon
+
+                anchors.centerIn: parent
+                anchors.horizontalCenterOffset: menu.expanded ? 0 : -Math.floor(Tokens.padding.small / 4)
+                text: "expand_more"
+                rotation: menu.expanded ? 180 : 0
+                color: root.enabled ? Colours.colours.onSecondaryContainer : Qt.alpha(Colours.colours.onSurface, 0.38)
+
+                Behavior on rotation {
+                    NumberAnimation {
+                        duration: Tokens.anim.durations.expressiveDefaultSpatial
+                        easing: Tokens.anim.expressiveDefaultSpatial
+                    }
+                }
+
+                Behavior on anchors.horizontalCenterOffset {
+                    NumberAnimation {
+                        duration: Tokens.anim.durations.expressiveDefaultSpatial
+                        easing: Tokens.anim.expressiveDefaultSpatial
+                    }
+                }
+            }
+
+            CsStateLayer {
+                anchors.fill: parent
+                radius: expandBtn.radius
+                topLeftRadius: expandBtn.topLeftRadius
+                bottomLeftRadius: expandBtn.bottomLeftRadius
+                enabled: root.enabled
+                color: Colours.colours.onSecondaryContainer
+                onClicked: menu.expanded = !menu.expanded
+            }
+        }
+    }
+
+    CsMenu {
+        id: menu
+
+        attachTo: expandBtn
+        attachSideY: root.menuOnTop ? CsMenu.Top : CsMenu.Bottom
+        thisSideY: root.menuOnTop ? CsMenu.Bottom : CsMenu.Top
+        marginY: Tokens.spacing.small * (root.menuOnTop ? -1 : 1)
+        options: root.options
+        activeValue: root.value
+        onSelected: value => root.selected(value)
+    }
+
+    // Menu drops up when it would cross the bottom of the window.
+    readonly property bool menuOnTop: {
+        if (!QsWindow.contentItem)
+            return false;
+        const p = expandBtn.mapToItem(QsWindow.contentItem, 0, expandBtn.height);
+        return p.y + menu.implicitHeight + Tokens.spacing.small > QsWindow.contentItem.height - Tokens.padding.large;
     }
 }

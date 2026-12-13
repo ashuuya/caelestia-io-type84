@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Dropdown menu, ported from Caelestia's Menu.qml: a full-window click catcher,
+// an elevated surface attached to its button, scale-in from the anchor edge.
+
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Effects
+import Quickshell
+import Caelestia.Config
+
+MouseArea {
+    id: root
+
+    enum Side {
+        Top,
+        Bottom,
+        Left,
+        Right
+    }
+
+    required property Item attachTo
+    property int attachSideX: CsMenu.Right
+    property int attachSideY: CsMenu.Bottom
+    property int thisSideX: CsMenu.Right
+    property int thisSideY: CsMenu.Top
+    property real marginX
+    property real marginY
+
+    property var options: []
+    property var activeValue
+    property bool expanded
+
+    signal selected(var value)
+
+    anchors.fill: parent
+
+    // The window pointer only exists once the item is in the scene, and a menu
+    // created while the window is still hidden would keep a null parent forever.
+    // Reparent to the window overlay on open instead of at creation.
+    function attachToOverlay(): void {
+        const overlay = root.attachTo ? root.attachTo.QsWindow.contentItem : null;
+        if (overlay && root.parent !== overlay)
+            root.parent = overlay;
+    }
+
+    onExpandedChanged: {
+        if (expanded)
+            root.attachToOverlay();
+    }
+
+    enabled: expanded
+    hoverEnabled: expanded
+    cursorShape: expanded ? Qt.ArrowCursor : undefined
+    onClicked: expanded = false
+
+    opacity: expanded ? 1 : 0
+    // Layer only while fading; 20 closed menus would otherwise each hold a full-window texture.
+    layer.enabled: opacity > 0 && opacity < 1
+
+    Behavior on opacity {
+        NumberAnimation {
+            duration: Tokens.anim.durations.expressiveDefaultEffects
+            easing: Tokens.anim.expressiveDefaultEffects
+        }
+    }
+
+    TransformWatcher {
+        a: root.parent
+        b: root.attachTo
+    }
+    // TransformWatcher above forces these bindings to re-evaluate on moves.
+
+    Rectangle {
+        id: menu
+
+        x: {
+            root.attachTo.mapToItem(root.parent, 0, 0);
+            let off = root.attachSideX === CsMenu.Left ? 0 : root.attachTo.width;
+            if (root.thisSideX === CsMenu.Right)
+                off -= width;
+            return root.attachTo.mapToItem(root.parent, off, 0).x + root.marginX;
+        }
+        y: {
+            root.attachTo.mapToItem(root.parent, 0, 0);
+            let off = root.attachSideY === CsMenu.Top ? 0 : root.attachTo.height;
+            if (root.thisSideY === CsMenu.Bottom)
+                off -= height;
+            return root.attachTo.mapToItem(root.parent, 0, off).y + root.marginY;
+        }
+
+        radius: Tokens.rounding.large
+        color: Colours.colours.surfaceContainerLow
+
+        implicitWidth: Math.max(root.attachTo.width, column.implicitWidth + column.anchors.margins * 2)
+        implicitHeight: column.implicitHeight + column.anchors.margins * 2
+
+        RectangularShadow {
+            anchors.fill: menu
+            radius: menu.radius
+            blur: 6.6
+            spread: -0.8
+            offset: Qt.vector2d(0, 1.5)
+            color: Qt.alpha(Colours.colours.shadow, 0.7)
+        }
+
+        transform: Scale {
+            yScale: root.expanded ? 1 : 0.1
+            origin.y: root.thisSideY === CsMenu.Bottom ? menu.height : 0
+
+            Behavior on yScale {
+                NumberAnimation {
+                    duration: Tokens.anim.durations.expressiveDefaultSpatial
+                    easing: Tokens.anim.expressiveDefaultSpatial
+                }
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            onWheel: e => e.accepted = true
+        }
+
+        ColumnLayout {
+            id: column
+
+            anchors.fill: parent
+            anchors.margins: Tokens.padding.extraSmall
+            spacing: 0
+
+            Repeater {
+                id: repeater
+
+                model: root.options
+
+                Rectangle {
+                    id: item
+
+                    required property int index
+                    required property var modelData
+                    readonly property bool active: modelData.value === root.activeValue
+
+                    Layout.fillWidth: true
+                    implicitWidth: row.implicitWidth + Tokens.padding.medium * 2
+                    implicitHeight: row.implicitHeight + Tokens.padding.medium * 2
+
+                    radius: active ? Tokens.rounding.medium : Tokens.rounding.extraSmall
+                    topLeftRadius: index === 0 ? Tokens.rounding.medium : radius
+                    topRightRadius: index === 0 ? Tokens.rounding.medium : radius
+                    bottomLeftRadius: index === repeater.count - 1 ? Tokens.rounding.medium : radius
+                    bottomRightRadius: index === repeater.count - 1 ? Tokens.rounding.medium : radius
+
+                    color: Qt.alpha(Colours.colours.tertiaryContainer, active ? 1 : 0)
+
+                    Behavior on radius {
+                        NumberAnimation {
+                            duration: Tokens.anim.durations.expressiveDefaultSpatial
+                            easing: Tokens.anim.expressiveDefaultSpatial
+                        }
+                    }
+
+                    CsStateLayer {
+                        anchors.fill: parent
+                        radius: item.radius
+                        topLeftRadius: item.topLeftRadius
+                        topRightRadius: item.topRightRadius
+                        bottomLeftRadius: item.bottomLeftRadius
+                        bottomRightRadius: item.bottomRightRadius
+                        color: item.active ? Colours.colours.onTertiaryContainer : Colours.colours.onSurface
+                        enabled: root.expanded
+                        onClicked: {
+                            root.selected(item.modelData.value);
+                            root.expanded = false;
+                        }
+                    }
+
+                    RowLayout {
+                        id: row
+
+                        anchors.fill: parent
+                        anchors.margins: Tokens.padding.medium
+                        spacing: Tokens.spacing.small
+
+                        CsIcon {
+                            Layout.alignment: Qt.AlignVCenter
+                            visible: !!item.modelData.icon
+                            text: item.modelData.icon ?? ""
+                            color: item.active ? Colours.colours.onTertiaryContainer : Colours.colours.onSurfaceVariant
+                        }
+
+                        Text {
+                            Layout.alignment: Qt.AlignVCenter
+                            Layout.fillWidth: true
+                            text: item.modelData.text ?? ""
+                            color: item.active ? Colours.colours.onTertiaryContainer : Colours.colours.onSurface
+                            font: Tokens.font.body.medium
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

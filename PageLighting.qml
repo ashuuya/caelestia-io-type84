@@ -424,38 +424,26 @@ PageScroll {
         }
     }
 
-    SettingRow {
+    SliderRow {
         label: I18n.t("light.brightness")
         description: I18n.t("light.brightness.desc")
-
-        CsSlider {
-            id: brightnessSlider
-
-            implicitWidth: Tokens.font.body.medium.pointSize * 14
-            showStops: true
-            stops: root.levels
-            value: root.led.brightness ?? 0
-            valueText: String(Math.round(value))
-            enabled: root.live
-            onMoved: value => root.pendingBrightness = value
-        }
+        showStops: true
+        stops: root.levels
+        value: root.led.brightness ?? 0
+        valueText: String(Math.round(value))
+        enabled: root.live
+        onMoved: value => root.pendingBrightness = value
     }
 
-    SettingRow {
+    SliderRow {
         label: I18n.t("light.speed")
         description: I18n.t("light.speed.desc")
-
-        CsSlider {
-            id: speedSlider
-
-            implicitWidth: Tokens.font.body.medium.pointSize * 14
-            showStops: true
-            stops: root.levels
-            value: root.led.speed ?? 0
-            valueText: String(Math.round(value))
-            enabled: root.live
-            onMoved: value => root.pendingSpeed = value
-        }
+        showStops: true
+        stops: root.levels
+        value: root.led.speed ?? 0
+        valueText: String(Math.round(value))
+        enabled: root.live
+        onMoved: value => root.pendingSpeed = value
     }
 
     SettingRow {
@@ -653,41 +641,29 @@ PageScroll {
         }
     }
 
-    SettingRow {
+    SliderRow {
         label: I18n.t("light.music.sensitivity")
         description: I18n.t("light.music.sensitivity.desc")
-
-        CsSlider {
-            id: musicSensitivitySlider
-
-            implicitWidth: Tokens.font.body.medium.pointSize * 14
-            stops: [0, 100]
-            value: AppSettings.musicSensitivity
-            valueText: String(Math.round(value))
-            enabled: root.live
-            onMoved: value => {
-                AppSettings.musicSensitivity = Math.round(value);
-                sensitivityTimer.restart();
-            }
+        stops: [0, 100]
+        value: AppSettings.musicSensitivity
+        valueText: String(Math.round(value))
+        enabled: root.live
+        onMoved: value => {
+            AppSettings.musicSensitivity = Math.round(value);
+            sensitivityTimer.restart();
         }
     }
 
-    SettingRow {
+    SliderRow {
         label: I18n.t("light.music.bgBrightness")
         description: I18n.t("light.music.bgBrightness.desc")
-
-        CsSlider {
-            id: musicBackgroundBrightnessSlider
-
-            implicitWidth: Tokens.font.body.medium.pointSize * 14
-            stops: [0, 100]
-            value: AppSettings.musicBgBrightness
-            valueText: String(Math.round(value))
-            enabled: root.live
-            onMoved: value => {
-                AppSettings.musicBgBrightness = Math.round(value);
-                backgroundBrightnessTimer.restart();
-            }
+        stops: [0, 100]
+        value: AppSettings.musicBgBrightness
+        valueText: String(Math.round(value))
+        enabled: root.live
+        onMoved: value => {
+            AppSettings.musicBgBrightness = Math.round(value);
+            backgroundBrightnessTimer.restart();
         }
     }
 

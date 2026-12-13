@@ -160,19 +160,15 @@ Item {
             }
         }
 
-        SettingRow {
+        SliderRow {
             label: I18n.t("settings.keyDelay")
             description: I18n.t("settings.keyDelay.desc")
             last: true
-
-            CsSlider {
-                implicitWidth: Tokens.font.body.medium.pointSize * 14
-                stops: Array.from({ length: 21 }, (_, i) => i)
-                value: page.game.keyDelay ?? 0
-                valueText: String(page.game.keyDelay ?? 0)
-                enabled: page.live
-                onMoved: value => page.write({ keyDelay: Math.round(value) })
-            }
+            stops: Array.from({ length: 21 }, (_, i) => i)
+            value: page.game.keyDelay ?? 0
+            valueText: String(page.game.keyDelay ?? 0)
+            enabled: page.live
+            onMoved: value => page.write({ keyDelay: Math.round(value) })
         }
 
         SettingRow {

@@ -196,22 +196,16 @@ PageScroll {
         wrapMode: Text.WordWrap
     }
 
-    SettingRow {
+    SliderRow {
         label: I18n.t("switches.trigger")
         description: root.rtLoading ? I18n.t("keys.loading") : I18n.t("switches.trigger.desc")
         first: true
-
-        CsSlider {
-            id: triggerSlider
-
-            implicitWidth: Tokens.font.body.medium.pointSize * 14
-            stops: [0.1, 3.3]
-            integerStops: false
-            value: root.pendingTrigger
-            valueText: Number(value).toFixed(2)
-            enabled: root.live
-            onMoved: value => root.pendingTrigger = value
-        }
+        stops: [0.1, 3.3]
+        integerStops: false
+        value: root.pendingTrigger
+        valueText: Number(value).toFixed(2)
+        enabled: root.live
+        onMoved: value => root.pendingTrigger = value
     }
 
     SettingRow {
@@ -236,38 +230,26 @@ PageScroll {
         }
     }
 
-    SettingRow {
+    SliderRow {
         label: I18n.t("switches.rtPress")
         description: I18n.t("switches.rtPress.desc")
-
-        CsSlider {
-            id: pressSlider
-
-            implicitWidth: Tokens.font.body.medium.pointSize * 14
-            stops: [0.01, 2.5]
-            integerStops: false
-            value: root.rtPress
-            valueText: Number(value).toFixed(2)
-            enabled: root.live && root.rtEnabled
-            onMoved: value => root.rtPress = value
-        }
+        stops: [0.01, 2.5]
+        integerStops: false
+        value: root.rtPress
+        valueText: Number(value).toFixed(2)
+        enabled: root.live && root.rtEnabled
+        onMoved: value => root.rtPress = value
     }
 
-    SettingRow {
+    SliderRow {
         label: I18n.t("switches.rtRelease")
         description: I18n.t("switches.rtRelease.desc")
-
-        CsSlider {
-            id: releaseSlider
-
-            implicitWidth: Tokens.font.body.medium.pointSize * 14
-            stops: [0.01, 2.5]
-            integerStops: false
-            value: root.rtRelease
-            valueText: Number(value).toFixed(2)
-            enabled: root.live && root.rtEnabled
-            onMoved: value => root.rtRelease = value
-        }
+        stops: [0.01, 2.5]
+        integerStops: false
+        value: root.rtRelease
+        valueText: Number(value).toFixed(2)
+        enabled: root.live && root.rtEnabled
+        onMoved: value => root.rtRelease = value
     }
 
     SettingRow {
@@ -318,45 +300,33 @@ PageScroll {
         wrapMode: Text.WordWrap
     }
 
-    SettingRow {
+    SliderRow {
         label: I18n.t("switches.deadzoneTop")
         description: I18n.t("switches.deadzoneTop.desc")
         first: true
-
-        CsSlider {
-            id: topSlider
-
-            implicitWidth: Tokens.font.body.medium.pointSize * 14
-            stops: [0, 1]
-            integerStops: false
-            value: root.game.topDeadzone ?? 0
-            valueText: `${Math.round(value * 100)}`
-            enabled: root.live
-            onMoved: value => {
-                root.pendingTop = value;
-                topTimer.restart();
-            }
+        stops: [0, 1]
+        integerStops: false
+        value: root.game.topDeadzone ?? 0
+        valueText: `${Math.round(value * 100)}`
+        enabled: root.live
+        onMoved: value => {
+            root.pendingTop = value;
+            topTimer.restart();
         }
     }
 
-    SettingRow {
+    SliderRow {
         label: I18n.t("switches.deadzoneBottom")
         description: I18n.t("switches.deadzoneBottom.desc")
         last: true
-
-        CsSlider {
-            id: bottomSlider
-
-            implicitWidth: Tokens.font.body.medium.pointSize * 14
-            stops: [0, 1]
-            integerStops: false
-            value: root.game.bottomDeadzone ?? 0
-            valueText: `${Math.round(value * 100)}`
-            enabled: root.live
-            onMoved: value => {
-                root.pendingBottom = value;
-                bottomTimer.restart();
-            }
+        stops: [0, 1]
+        integerStops: false
+        value: root.game.bottomDeadzone ?? 0
+        valueText: `${Math.round(value * 100)}`
+        enabled: root.live
+        onMoved: value => {
+            root.pendingBottom = value;
+            bottomTimer.restart();
         }
     }
 

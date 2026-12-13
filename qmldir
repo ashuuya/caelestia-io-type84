@@ -8,6 +8,7 @@ CsButton 1.0 CsButton.qml
 CsComboBox 1.0 CsComboBox.qml
 CsDialog 1.0 CsDialog.qml
 CsFadeListView 1.0 CsFadeListView.qml
+CsMenu 1.0 CsMenu.qml
 CsFadeMask 1.0 CsFadeMask.qml
 CsIcon 1.0 CsIcon.qml
 CsLoadingIndicator 1.0 CsLoadingIndicator.qml
@@ -31,4 +32,5 @@ PageSettings 1.0 PageSettings.qml
 PageSwitches 1.0 PageSwitches.qml
 SectionHeader 1.0 SectionHeader.qml
 SettingRow 1.0 SettingRow.qml
+SliderRow 1.0 SliderRow.qml
 Version 1.0 Version.qml

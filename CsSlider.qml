@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// MD3 Expressive slider, XS size: two 16 dp track segments with 8 dp corners
-// split by a 6 dp gap around the 4 × 44 dp pill handle, stop indicators on the
-// track and a value indicator shown above the handle while dragging. The value
-// grows exponentially between neighbouring stops.
-// Reference: m3.material.io/components/sliders/specs
+// MD3 Expressive slider, sized like Caelestia's StyledSlider: a 24 dp track
+// (padding.medium * 2) with 8 dp outer corners and 2 dp inner corners, a 4 dp
+// handle that grows on press, and a 4 dp end cap. The value grows exponentially
+// between neighbouring stops; stop dots are drawn only where stops are real
+// levels.
+// Reference: /etc/xdg/quickshell/caelestia/components/controls/StyledSlider.qml
+//            and modules/nexus/common/SliderRow.qml
 
 import QtQuick
 import Caelestia.Config
@@ -14,21 +16,25 @@ Item {
 
     readonly property var palette: Colours
     readonly property bool ready: root.palette.ready
-    readonly property real trackHeight: Tokens.padding.large
-    readonly property real trackShape: Tokens.padding.small
+    readonly property real trackHeight: Tokens.padding.medium * 2
+    readonly property real trackShape: Tokens.rounding.small
+    // The track ends facing the handle are nearly square, like the reference.
+    readonly property real innerShape: Tokens.rounding.extraSmall / 2
     readonly property real handleWidth: Tokens.padding.extraSmall
-    readonly property real handleHeight: Tokens.padding.extraLarge + Tokens.padding.large
-    // The track parts stop short of the handle: 6 dp on each side.
-    readonly property real gap: Tokens.padding.extraSmall + Tokens.padding.extraSmall / 2
+    readonly property real edgeGap: Tokens.spacing.extraSmall
     readonly property real stopSize: Tokens.padding.extraSmall + Tokens.padding.extraSmall / 2
-    // Stops and the handle keep clear of the rounded ends.
-    readonly property real inset: Tokens.padding.large
-    readonly property real trackWidth: Math.max(0, root.width - root.inset * 2)
+    // The handle travels between the edge gaps; the track itself spans the
+    // whole width.
+    readonly property real travel: Math.max(0, root.width - root.handleWidth - root.edgeGap * 2)
     // The only animated value: the track and handle are plain bindings of it.
     property real shownFraction: root.fractionOf(root.shownValue)
-    readonly property real handleX: root.inset + Math.max(0, Math.min(root.trackWidth - root.handleWidth, root.shownFraction * (root.trackWidth - root.handleWidth)))
-    readonly property real activeEnd: Math.max(root.inset, root.handleX - root.gap)
-    readonly property real inactiveStart: Math.min(root.width - root.inset, root.handleX + root.handleWidth + root.gap)
+    readonly property real handleX: root.edgeGap + root.shownFraction * root.travel
+    readonly property real activeEnd: Math.max(0, root.handleX - root.edgeGap)
+    readonly property real inactiveStart: Math.min(root.width, root.handleX + root.handleWidth + root.edgeGap)
+    // Reference handle: 1.65x the track at rest, 2x while pressed.
+    readonly property real grow: Math.max(0, Math.min(1, (root.height - Tokens.padding.medium) / Tokens.padding.large))
+    readonly property real handleFactor: dragArea.pressed ? 3.5 + (1.5 - 3.5) * root.grow : 3 + (1.2 - 3) * root.grow
+    readonly property real handleHeight: root.height * root.handleFactor
 
     // Ascending stops; the first one may be 0 (no limit).
     property var stops: []
@@ -37,8 +43,6 @@ Item {
     property real value: 0
     property real shownValue: value
     property bool animate: false
-    // Value shown in the bubble above the handle; numbers only, no unit.
-    property string valueText: ""
     // Discrete controls (rates, counts) round to whole stops; continuous ones
     // (dead zones) keep the interpolated fraction.
     property bool integerStops: true
@@ -48,7 +52,7 @@ Item {
 
     signal moved(real value)
 
-    implicitHeight: root.handleHeight
+    implicitHeight: root.trackHeight
     width: implicitWidth
     height: implicitHeight
 
@@ -65,11 +69,23 @@ Item {
         }
     }
 
+    function clamp01(f) {
+        return Math.max(0, Math.min(1, f));
+    }
+
+    function xOfFraction(f) {
+        return root.edgeGap + root.clamp01(f) * root.travel;
+    }
+
+    function fractionAt(x) {
+        return root.clamp01((x - root.edgeGap - root.handleWidth / 2) / Math.max(1, root.travel));
+    }
+
     function valueAt(f) {
         const n = root.stops.length;
         if (n < 2)
             return 0;
-        const pos = Math.max(0, Math.min(1, f)) * (n - 1);
+        const pos = root.clamp01(f) * (n - 1);
         const i = Math.min(n - 2, Math.floor(pos));
         const t = pos - i;
         const a = root.stops[i];
@@ -88,29 +104,46 @@ Item {
         const a = root.stops[i];
         const b = root.stops[i + 1];
         const t = a <= 0 ? Math.max(0, v) / b : Math.log(Math.max(a, v) / a) / Math.log(b / a);
-        return (i + Math.max(0, Math.min(1, t))) / (n - 1);
+        return (i + root.clamp01(t)) / (n - 1);
     }
 
     Rectangle {
         id: activeTrack
 
-        x: root.inset
         anchors.verticalCenter: parent.verticalCenter
-        width: Math.max(0, root.activeEnd - root.inset)
+        width: root.activeEnd
         height: root.trackHeight
-        radius: root.trackShape
         color: root.ready ? root.palette.colours.primary : "transparent"
+        radius: root.trackShape
+        topRightRadius: root.innerShape
+        bottomRightRadius: root.innerShape
     }
 
     Rectangle {
         id: inactiveTrack
 
+        readonly property real capOpacity: Math.min(width, Tokens.padding.medium) / Tokens.padding.medium
+
         x: root.inactiveStart
         anchors.verticalCenter: parent.verticalCenter
-        width: Math.max(0, root.width - root.inset - x)
-        height: root.trackHeight
-        radius: root.trackShape
+        width: Math.max(0, root.width - x)
+        height: root.trackHeight * Math.min(capOpacity * 2, 1)
         color: root.ready ? root.palette.colours.secondaryContainer : "transparent"
+        radius: root.trackShape
+        topLeftRadius: root.innerShape
+        bottomLeftRadius: root.innerShape
+    }
+
+    // End cap, like the reference's 4 dp dot that shrinks with the track end.
+    Rectangle {
+        anchors.right: parent.right
+        anchors.rightMargin: Tokens.padding.extraSmall * inactiveTrack.capOpacity
+        anchors.verticalCenter: parent.verticalCenter
+        implicitWidth: implicitHeight
+        implicitHeight: Tokens.padding.extraSmall * inactiveTrack.capOpacity
+        opacity: inactiveTrack.capOpacity
+        radius: Tokens.rounding.full
+        color: root.ready ? root.palette.colours.primary : "transparent"
     }
 
     // Stop indicators sit on either track part. The first and last stops land on
@@ -127,7 +160,7 @@ Item {
             required property int index
 
             readonly property real f: root.stops.length > 1 ? stop.index / (root.stops.length - 1) : 0
-            readonly property real center: root.inset + stop.f * Math.max(0, root.trackWidth - width) + width / 2
+            readonly property real center: root.xOfFraction(stop.f) + root.handleWidth / 2
 
             x: stop.center - width / 2
             anchors.verticalCenter: parent.verticalCenter
@@ -148,35 +181,12 @@ Item {
         height: root.handleHeight
         radius: Tokens.rounding.full
         color: root.ready ? root.palette.colours.primary : "transparent"
-    }
 
-    Rectangle {
-        id: indicator
-
-        readonly property real bubbleWidth: Math.max(Tokens.padding.extraExtraLarge - Tokens.padding.extraSmall, indicatorText.implicitWidth + Tokens.padding.large * 2)
-
-        x: Math.max(0, Math.min(parent.width - width, root.handleX + root.handleWidth / 2 - width / 2))
-        y: -height - Tokens.padding.extraSmall
-        width: indicator.bubbleWidth
-        height: root.handleHeight
-        radius: Tokens.rounding.full
-        color: root.ready ? root.palette.colours.inverseSurface : "transparent"
-        opacity: dragArea.pressed ? 1 : 0
-        visible: opacity > 0
-
-        Behavior on opacity {
+        Behavior on height {
             NumberAnimation {
-                duration: Tokens.anim.durations.expressiveFastEffects
+                duration: Tokens.anim.durations.expressiveFastSpatial
+                easing: Tokens.anim.expressiveFastSpatial
             }
-        }
-
-        Text {
-            id: indicatorText
-
-            anchors.centerIn: parent
-            text: root.valueText
-            color: root.palette.colours.inverseOnSurface
-            font: Tokens.font.label.medium
         }
     }
 
@@ -190,12 +200,12 @@ Item {
         cursorShape: Qt.PointingHandCursor
         preventStealing: true
         onPressed: (mouse) => {
-            root.shownValue = root.valueAt((mouse.x - root.inset - root.handleWidth / 2) / Math.max(1, root.trackWidth - root.handleWidth));
+            root.shownValue = root.valueAt(root.fractionAt(mouse.x));
             root.moved(root.shownValue);
         }
         onPositionChanged: (mouse) => {
             if (pressed) {
-                root.shownValue = root.valueAt((mouse.x - root.inset - root.handleWidth / 2) / Math.max(1, root.trackWidth - root.handleWidth));
+                root.shownValue = root.valueAt(root.fractionAt(mouse.x));
                 root.moved(root.shownValue);
             }
         }

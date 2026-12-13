@@ -84,8 +84,8 @@ MouseArea {
         target: circle
         property: "opacity"
         to: 0
-        duration: Tokens.anim.durations.normal
-        easing: Tokens.anim.standard
+        duration: Tokens.anim.durations.expressiveSlowEffects
+        easing: Tokens.anim.expressiveSlowEffects
     }
 
     Rectangle {
@@ -99,13 +99,6 @@ MouseArea {
         bottomRightRadius: root.bottomRightRadius
         color: root.color
         opacity: root.stateOpacity
-
-        Behavior on opacity {
-            NumberAnimation {
-                duration: Tokens.anim.durations.normal
-                easing: Tokens.anim.standard
-            }
-        }
     }
 
     Shape {
