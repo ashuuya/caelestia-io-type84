@@ -9,6 +9,7 @@
 #include "MusicRenderer.h"
 #include "ProtocolIds.h"
 
+#include <QElapsedTimer>
 #include <QJsonObject>
 #include <QMap>
 #include <QObject>
@@ -89,4 +90,6 @@ private:
     QString m_musicApp;
     QString m_musicMedia;
     QString m_musicError;
+    QElapsedTimer m_musicWakeGate;
+    bool m_musicWakePending = false;
 };

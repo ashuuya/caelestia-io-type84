@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QSocketNotifier>
 
 #include <cerrno>
 #include <cstring>
@@ -20,6 +21,14 @@ namespace {
 quint8 at(const QByteArray &data, int index)
 {
     return index < data.size() ? static_cast<quint8>(data[index]) : 0;
+}
+
+QByteArray normalizedPacket(QByteArray packet)
+{
+    // Some hubs prepend a zero report id to a 32-byte report.
+    if (packet.size() == 33 && at(packet, 0) == 0)
+        packet.remove(0, 1);
+    return packet;
 }
 
 } // namespace
@@ -46,17 +55,120 @@ bool HidTransport::open(const HidNodes &nodes, QString *error)
             *error = QStringLiteral("cannot open %1: %2").arg(nodes.ctrlPath, QString::fromLocal8Bit(std::strerror(errno)));
         return false;
     }
+
+    // The dongle's 0xFF59 stream node must stay open and drained: its FIFO
+    // accumulates sleep notifications and otherwise stalls the device.
+    if (!nodes.streamPath.isEmpty() && nodes.streamPath != nodes.ctrlPath) {
+        m_streamFd = ::open(qPrintable(nodes.streamPath), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (m_streamFd < 0) {
+            if (error)
+                *error = QStringLiteral("cannot open %1: %2").arg(nodes.streamPath, QString::fromLocal8Bit(std::strerror(errno)));
+            close();
+            return false;
+        }
+        m_streamNotifier = new QSocketNotifier(m_streamFd, QSocketNotifier::Read, this);
+        connect(m_streamNotifier, &QSocketNotifier::activated, this, [this] { drainStream(); });
+    }
+
     m_sleeping = false;
     return true;
 }
 
 void HidTransport::close()
 {
+    disarmWakeWatchers();
+    if (m_streamNotifier) {
+        m_streamNotifier->setEnabled(false);
+        delete m_streamNotifier;
+        m_streamNotifier = nullptr;
+    }
+    if (m_streamFd >= 0) {
+        ::close(m_streamFd);
+        m_streamFd = -1;
+    }
     if (m_fd >= 0) {
         ::close(m_fd);
         m_fd = -1;
     }
     unlock();
+}
+
+void HidTransport::setSleeping(bool sleeping)
+{
+    if (m_sleeping == sleeping)
+        return;
+    m_sleeping = sleeping;
+    if (sleeping)
+        armWakeWatchers();
+    else
+        disarmWakeWatchers();
+    emit sleepChanged(sleeping);
+}
+
+void HidTransport::notePacket(const QByteArray &packet)
+{
+    if (isSleepNotification(packet)) {
+        setSleeping(true);
+        return;
+    }
+    // Dongle wake notification.
+    if (packet.size() >= 3 && at(packet, 0) == 0xA6 && at(packet, 1) == 0xFF && at(packet, 2) == 0x01)
+        setSleeping(false);
+}
+
+void HidTransport::armWakeWatchers()
+{
+    disarmWakeWatchers();
+    for (const QString &path : m_nodes.inputPaths) {
+        const int fd = ::open(qPrintable(path), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (fd < 0)
+            continue;
+        auto *notifier = new QSocketNotifier(fd, QSocketNotifier::Read, this);
+        connect(notifier, &QSocketNotifier::activated, this, [this] { handleWakeInput(); });
+        m_wakeFds.append(fd);
+        m_wakeNotifiers.append(notifier);
+    }
+}
+
+void HidTransport::disarmWakeWatchers()
+{
+    for (QSocketNotifier *notifier : m_wakeNotifiers) {
+        notifier->setEnabled(false);
+        delete notifier;
+    }
+    m_wakeNotifiers.clear();
+    for (int fd : m_wakeFds)
+        ::close(fd);
+    m_wakeFds.clear();
+}
+
+void HidTransport::handleWakeInput()
+{
+    // Any input activity means the keyboard woke up; do not consume the event.
+    disarmWakeWatchers();
+    setSleeping(false);
+}
+
+void HidTransport::drainStream()
+{
+    if (m_streamFd < 0)
+        return;
+    char buffer[128];
+    for (;;) {
+        const ssize_t got = ::read(m_streamFd, buffer, sizeof(buffer));
+        if (got > 0) {
+            notePacket(normalizedPacket(QByteArray(buffer, static_cast<int>(got))));
+            continue;
+        }
+        if (got < 0 && errno == EINTR)
+            continue;
+        if (got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+            return;
+        // Disconnected stream node: stop the notifier until reconnect.
+        if (m_streamNotifier)
+            m_streamNotifier->setEnabled(false);
+        return;
+    }
 }
 
 bool HidTransport::lock(QString *error)
@@ -108,6 +220,7 @@ void HidTransport::drain()
         const ssize_t got = ::read(m_fd, buffer, sizeof(buffer));
         if (got <= 0)
             return;
+        notePacket(normalizedPacket(QByteArray(buffer, static_cast<int>(got))));
     }
 }
 
@@ -174,10 +287,7 @@ bool HidTransport::readPacket(QByteArray &packet, int timeoutMs, QString *error)
         return false;
     }
 
-    packet = QByteArray(buffer, static_cast<int>(got));
-    // Some hubs prepend a zero report id to a 32-byte report.
-    if (packet.size() == 33 && at(packet, 0) == 0)
-        packet.remove(0, 1);
+    packet = normalizedPacket(QByteArray(buffer, static_cast<int>(got)));
     return true;
 }
 
@@ -186,6 +296,11 @@ bool HidTransport::sendOneWay(quint8 command, QString *error)
     if (m_fd < 0) {
         if (error)
             *error = QStringLiteral("io");
+        return false;
+    }
+    if (m_sleeping) {
+        if (error)
+            *error = QStringLiteral("sleeping");
         return false;
     }
 
@@ -197,6 +312,12 @@ bool HidTransport::sendOneWay(quint8 command, QString *error)
     }
 
     drain();
+    if (m_sleeping) {
+        unlock();
+        if (error)
+            *error = QStringLiteral("sleeping");
+        return false;
+    }
     QByteArray packet(std::max(proto::PacketSize, m_nodes.ctrlPad), '\0');
     packet[0] = static_cast<char>(0xAA);
     packet[1] = static_cast<char>(command);
@@ -216,6 +337,11 @@ bool HidTransport::factoryReset(quint8 scope, QString *error)
             *error = QStringLiteral("io");
         return false;
     }
+    if (m_sleeping) {
+        if (error)
+            *error = QStringLiteral("sleeping");
+        return false;
+    }
 
     QString lockError;
     if (!lock(&lockError)) {
@@ -225,6 +351,12 @@ bool HidTransport::factoryReset(quint8 scope, QString *error)
     }
 
     drain();
+    if (m_sleeping) {
+        unlock();
+        if (error)
+            *error = QStringLiteral("sleeping");
+        return false;
+    }
     QByteArray packet(std::max(proto::PacketSize, m_nodes.ctrlPad), '\0');
     packet[0] = static_cast<char>(0xAA);
     packet[1] = static_cast<char>(proto::Reset);
@@ -243,6 +375,11 @@ bool HidTransport::readCalibrationSamples(QVector<CalibrationSample> *samples, i
     if (m_fd < 0) {
         if (error)
             *error = QStringLiteral("io");
+        return false;
+    }
+    if (m_sleeping) {
+        if (error)
+            *error = QStringLiteral("sleeping");
         return false;
     }
 
@@ -284,17 +421,10 @@ bool HidTransport::readCalibrationSamples(QVector<CalibrationSample> *samples, i
             break;
         }
 
-        QByteArray packet(buffer, static_cast<int>(got));
-        if (packet.size() == 33 && at(packet, 0) == 0)
-            packet.remove(0, 1);
-
-        if (isSleepNotification(packet)) {
-            if (!m_sleeping) {
-                m_sleeping = true;
-                emit sleepChanged(true);
-            }
+        const QByteArray packet = normalizedPacket(QByteArray(buffer, static_cast<int>(got)));
+        notePacket(packet);
+        if (m_sleeping)
             continue;
-        }
 
         if (packet.size() < 14 || at(packet, 0) != 0x55 || at(packet, 1) != 0xFB)
             continue;
@@ -325,6 +455,11 @@ HidReply HidTransport::transact(quint8 command, int contentSize, const QByteArra
         reply.error = QStringLiteral("protocol");
         return reply;
     }
+    if (m_sleeping) {
+        reply.error = QStringLiteral("sleeping");
+        reply.sleeping = true;
+        return reply;
+    }
 
     QString lockError;
     if (!lock(&lockError)) {
@@ -333,6 +468,12 @@ HidReply HidTransport::transact(quint8 command, int contentSize, const QByteArra
     }
 
     drain();
+    if (m_sleeping) {
+        reply.error = QStringLiteral("sleeping");
+        reply.sleeping = true;
+        unlock();
+        return reply;
+    }
 
     QByteArray payload(contentSize, '\0');
     if (!content.isEmpty())
@@ -388,11 +529,10 @@ HidReply HidTransport::transact(quint8 command, int contentSize, const QByteArra
             }
 
             if (isSleepNotification(response)) {
-                m_sleeping = true;
                 reply.error = QStringLiteral("sleeping");
                 reply.sleeping = true;
+                setSleeping(true);
                 unlock();
-                emit sleepChanged(true);
                 return reply;
             }
 
@@ -405,10 +545,9 @@ HidReply HidTransport::transact(quint8 command, int contentSize, const QByteArra
         if (!matched) {
             unlock();
             if (m_nodes.dongle) {
-                m_sleeping = true;
                 reply.error = QStringLiteral("sleeping");
                 reply.sleeping = true;
-                emit sleepChanged(true);
+                setSleeping(true);
             } else {
                 reply.error = QStringLiteral("timeout");
             }
@@ -423,10 +562,7 @@ HidReply HidTransport::transact(quint8 command, int contentSize, const QByteArra
 
     reply.data.truncate(contentSize);
     unlock();
-    if (m_sleeping) {
-        m_sleeping = false;
-        emit sleepChanged(false);
-    }
+    setSleeping(false);
     return reply;
 }
 
@@ -435,6 +571,11 @@ bool HidTransport::sendMusicFrame(const QByteArray &rgb, QString *error)
     if (m_fd < 0) {
         if (error)
             *error = QStringLiteral("io");
+        return false;
+    }
+    if (m_sleeping) {
+        if (error)
+            *error = QStringLiteral("sleeping");
         return false;
     }
 
@@ -446,6 +587,12 @@ bool HidTransport::sendMusicFrame(const QByteArray &rgb, QString *error)
     }
 
     drain();
+    if (m_sleeping) {
+        unlock();
+        if (error)
+            *error = QStringLiteral("sleeping");
+        return false;
+    }
     const int packetSize = std::max(proto::PacketSize, m_nodes.ctrlPad);
     bool ok = true;
 
@@ -470,10 +617,9 @@ bool HidTransport::sendMusicFrame(const QByteArray &rgb, QString *error)
 
             // The frame is lossy: a missed ack costs one chunk, not the stream.
             QByteArray ack;
-            readPacket(ack, 8, nullptr);
-            if (isSleepNotification(ack)) {
-                m_sleeping = true;
-                emit sleepChanged(true);
+            if (readPacket(ack, 8, nullptr))
+                notePacket(ack);
+            if (m_sleeping) {
                 ok = false;
                 if (error)
                     *error = QStringLiteral("sleeping");
@@ -500,10 +646,9 @@ bool HidTransport::sendMusicFrame(const QByteArray &rgb, QString *error)
             }
 
             QByteArray ack;
-            readPacket(ack, 5, nullptr);
-            if (isSleepNotification(ack)) {
-                m_sleeping = true;
-                emit sleepChanged(true);
+            if (readPacket(ack, 5, nullptr))
+                notePacket(ack);
+            if (m_sleeping) {
                 ok = false;
                 if (error)
                     *error = QStringLiteral("sleeping");
@@ -523,6 +668,11 @@ bool HidTransport::clearLedData(QString *error)
             *error = QStringLiteral("io");
         return false;
     }
+    if (m_sleeping) {
+        if (error)
+            *error = QStringLiteral("sleeping");
+        return false;
+    }
 
     QString lockError;
     if (!lock(&lockError)) {
@@ -532,6 +682,12 @@ bool HidTransport::clearLedData(QString *error)
     }
 
     drain();
+    if (m_sleeping) {
+        unlock();
+        if (error)
+            *error = QStringLiteral("sleeping");
+        return false;
+    }
     const int packetSize = std::max(proto::PacketSize, m_nodes.ctrlPad);
     QByteArray packet(packetSize, '\0');
     packet[0] = static_cast<char>(0xAA);
@@ -543,7 +699,8 @@ bool HidTransport::clearLedData(QString *error)
     const bool ok = writeAll(packet, &writeError);
     if (ok) {
         QByteArray ack;
-        readPacket(ack, 120, nullptr);
+        if (readPacket(ack, 120, nullptr))
+            notePacket(ack);
     }
     unlock();
     if (!ok && error)

@@ -194,8 +194,19 @@ Daemon::Daemon(QString runtimeDir, QObject *parent)
     m_calibrationTimer.setSingleShot(true);
     connect(&m_calibrationTimer, &QTimer::timeout, this, &Daemon::pollCalibration);
     connect(&m_transport, &HidTransport::sleepChanged, this, [this](bool sleeping) {
+        const bool wasSleeping = m_sleeping;
         m_sleeping = sleeping;
         m_error = sleeping ? QStringLiteral("sleeping") : QString();
+        if (sleeping) {
+            m_timer.stop();
+            std::fill(m_musicBands.begin(), m_musicBands.end(), 0.0);
+            m_musicLevel = 0;
+        } else if (wasSleeping) {
+            m_musicWakeGate.start();
+            m_musicWakePending = true;
+            if (!m_calibrating)
+                m_timer.start(1500);
+        }
         publish();
     });
     m_musicTimer.setInterval(50);
@@ -234,7 +245,7 @@ Daemon::~Daemon()
         }
     }
     m_musicCaptures.clear();
-    if (m_musicEnabled && m_transport.isOpen())
+    if (m_musicEnabled && m_transport.isOpen() && !m_sleeping)
         m_transport.clearLedData();
 }
 
@@ -264,6 +275,7 @@ bool Daemon::connectDevice(QString *error)
     m_transportName = nodes.transport;
     m_path = nodes.ctrlPath;
     m_pid = nodes.pid;
+    m_sleeping = m_transport.isSleeping();
 
     QString refreshError;
     if (!refresh(&refreshError)) {
@@ -282,6 +294,11 @@ bool Daemon::connectDevice(QString *error)
 
 bool Daemon::refresh(QString *error)
 {
+    if (m_sleeping) {
+        if (error)
+            *error = QStringLiteral("sleeping");
+        return false;
+    }
     const HidReply infoReply = m_transport.transact(proto::GetInfo, 48);
     if (!infoReply.ok()) {
         m_sleeping = infoReply.sleeping;
@@ -510,6 +527,7 @@ void Daemon::startMusic(int nodeId, const QString &app, const QString &media, QS
     m_musicLevel = 0;
     m_musicFrames = 0;
     m_musicError.clear();
+    m_musicWakePending = false;
     m_musicMedia = media;
     m_musicRenderer.reset();
 
@@ -629,7 +647,7 @@ void Daemon::stopMusic(bool sendClear, const QString &reason)
     }
     m_musicCaptures.clear();
 
-    if (sendClear && m_transport.isOpen())
+    if (sendClear && m_transport.isOpen() && !m_sleeping)
         m_transport.clearLedData();
 
     const bool wasEnabled = m_musicEnabled;
@@ -666,6 +684,21 @@ void Daemon::sendMusicTick()
     if (!m_transport.isOpen()) {
         stopMusic(false, QStringLiteral("no_device"));
         return;
+    }
+    if (m_sleeping) {
+        for (MusicCapture &capture : m_musicCaptures)
+            capture.pcm.clear();
+        m_musicLevel = 0;
+        std::fill(m_musicBands.begin(), m_musicBands.end(), 0.0);
+        return;
+    }
+    if (m_musicWakePending) {
+        if (m_musicWakeGate.elapsed() < 350) {
+            for (MusicCapture &capture : m_musicCaptures)
+                capture.pcm.clear();
+            return;
+        }
+        m_musicWakePending = false;
     }
     constexpr int Bytes = 4096;
     QVector<int> mixed(Bytes / 2, 0);
@@ -768,11 +801,8 @@ void Daemon::sendMusicTick()
     }
 
     QString error;
-    if (!m_transport.sendMusicFrame(frame, &error)) {
-        if (error == QStringLiteral("sleeping"))
-            stopMusic(false, error);
+    if (!m_transport.sendMusicFrame(frame, &error))
         return;
-    }
     ++m_musicFrames;
 }
 
@@ -784,7 +814,8 @@ void Daemon::finishCalibration(const QString &error)
     stopSimulation();
     m_calibrating = false;
     m_calibrationError = error;
-    m_timer.start(3000);
+    if (!m_sleeping)
+        m_timer.start(3000);
     publishCalibration();
     publish();
 }
@@ -834,27 +865,35 @@ HidReply Daemon::writeWithRetry(quint8 command, int contentSize, const QByteArra
             continue;
         reply = m_transport.transact(command, contentSize, content);
     }
-    m_timer.start(reply.ok() ? (m_sleeping ? 5000 : 30000) : 3000);
+    if (!m_sleeping)
+        m_timer.start(reply.ok() ? 30000 : 3000);
     return reply;
 }
 
 void Daemon::tick()
 {
     if (m_calibrating) {
-        m_timer.start(5000);
+        if (!m_sleeping)
+            m_timer.start(5000);
         return;
     }
     if (!m_transport.isOpen()) {
         QString error;
         if (connectDevice(&error)) {
-            m_error.clear();
-            m_timer.start(30000);
+            if (m_sleeping) {
+                m_error = QStringLiteral("sleeping");
+            } else {
+                m_error.clear();
+                m_timer.start(30000);
+            }
         } else {
             m_error = error;
             m_timer.start(3000);
         }
         return;
     }
+    if (m_sleeping)
+        return;
 
     QString error;
     const bool refreshed = refresh(&error);
@@ -864,7 +903,8 @@ void Daemon::tick()
         m_timer.start(3000);
         return;
     }
-    m_timer.start(m_sleeping ? 5000 : 30000);
+    if (!m_sleeping)
+        m_timer.start(30000);
 }
 
 QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QString *errorCode, QString *errorMessage)
@@ -1417,7 +1457,8 @@ QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QSt
         for (const int slot : CalibrationSlots)
             m_calibrationStatus.insert(slot, 0);
         m_calibrationTimer.start(50);
-        m_timer.start(5000);
+        if (!m_sleeping)
+            m_timer.start(5000);
         publish();
         publishCalibration();
         return {{QStringLiteral("active"), true}};
@@ -1458,7 +1499,8 @@ QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QSt
         m_calibrationLastStatus = -1;
         m_calibrationStatus.clear();
         m_calibrationError.clear();
-        m_timer.start(3000);
+        if (!m_sleeping)
+            m_timer.start(3000);
         publish();
         publishCalibration();
         return {{QStringLiteral("active"), false}};
@@ -1632,7 +1674,8 @@ QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QSt
                     {QStringLiteral("steps"), steps},
                 });
             }
-            m_timer.start(m_sleeping ? 5000 : 30000);
+            if (!m_sleeping)
+                m_timer.start(30000);
             return {{QStringLiteral("macros"), macros}, {QStringLiteral("limit"), MacroBytes}};
         }
 
@@ -1673,7 +1716,8 @@ QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QSt
                 *errorMessage = write.error;
             return {};
         }
-        m_timer.start(30000);
+        if (!m_sleeping)
+            m_timer.start(30000);
         return {{QStringLiteral("ok"), true}, {QStringLiteral("bytes"), blocks.size()}};
     }
 

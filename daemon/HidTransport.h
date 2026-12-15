@@ -11,6 +11,8 @@
 #include <QString>
 #include <QVector>
 
+class QSocketNotifier;
+
 struct HidReply {
     QByteArray data;
     QString error;
@@ -38,6 +40,7 @@ public:
     bool open(const HidNodes &nodes, QString *error);
     void close();
     bool isOpen() const { return m_fd >= 0; }
+    bool isSleeping() const { return m_sleeping; }
     const HidNodes &nodes() const { return m_nodes; }
 
     // contentSize is the full payload length the command expects; the payload
@@ -70,6 +73,12 @@ private:
     bool lock(QString *error);
     void unlock();
     void drain();
+    void drainStream();
+    void notePacket(const QByteArray &packet);
+    void setSleeping(bool sleeping);
+    void armWakeWatchers();
+    void disarmWakeWatchers();
+    void handleWakeInput();
     bool writeAll(const QByteArray &data, QString *error);
     bool readPacket(QByteArray &packet, int timeoutMs, QString *error);
     bool isSleepNotification(const QByteArray &packet) const;
@@ -77,6 +86,10 @@ private:
     QString m_runtimeDir;
     HidNodes m_nodes;
     int m_fd = -1;
+    int m_streamFd = -1;
     int m_lockFd = -1;
+    QSocketNotifier *m_streamNotifier = nullptr;
+    QVector<int> m_wakeFds;
+    QVector<QSocketNotifier *> m_wakeNotifiers;
     bool m_sleeping = false;
 };
