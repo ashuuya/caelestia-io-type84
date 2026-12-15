@@ -89,8 +89,8 @@ var rows = [
         { slot: 72, label: ", <", hid: 54, width: 1, gap: 0, fn: false },
         { slot: 73, label: ". >", hid: 55, width: 1, gap: 0, fn: false },
         { slot: 74, label: "/ ?", hid: 56, width: 1, gap: 0, fn: false },
-        { slot: 75, label: "RShift", hid: 229, width: 1.75, gap: 0, fn: false },
-        { slot: 90, label: "↑", hid: 82, width: 1, gap: 1.25, fn: false },
+        { slot: 75, label: "RShift", hid: 229, width: 2.75, gap: 0, fn: false },
+        { slot: 90, label: "↑", hid: 82, width: 1, gap: 0.25, fn: false },
     ],
     [
         { slot: 80, label: "LCtrl", hid: 224, width: 1.25, gap: 0, fn: false },
