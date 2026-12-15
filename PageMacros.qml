@@ -76,13 +76,18 @@ PageScroll {
             return;
         }
         const p2 = root.playbackMode === 1 ? 254 : root.playbackMode === 2 ? 255 : 1;
-        const binding = [8, root.selected, p2, root.playbackMode];
+        const binding = [6, root.selected, p2, root.playbackMode];
+        const fn = AppSettings.fnLayer === true;
         root.save(() => {
             let left = slots.length;
+            let failed = false;
             for (const slot of slots)
-                DaemonClient.request("keys.set", { slot: slot, binding: binding }, result => {
+                DaemonClient.request("keys.set", { slot: slot, binding: binding, fn: fn }, result => {
+                    if (!result || !result.bindings)
+                        failed = true;
                     if (--left === 0)
-                        root.message = result && result.bindings ? I18n.t("macro.bound", root.selected + 1) : (DaemonClient.lastError || I18n.t("macro.failed"));
+                        root.message = failed ? (DaemonClient.lastError || I18n.t("macro.failed"))
+                                              : I18n.t("macro.bound", root.selected + 1);
                 });
         });
     }

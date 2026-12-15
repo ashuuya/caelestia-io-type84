@@ -18,14 +18,15 @@ PageScroll {
     property bool loading: false
     property bool rainbow: false
     property bool reverse: false
-    property string primaryHex: "#ffffff"
-    property string accentHex: "#ffffff"
-    property string brushHex: "#7aa2f7"
+    property string primaryHex: root.hex([235, 240, 255])
+    property string accentHex: root.hex([235, 240, 255])
+    property string brushHex: root.hex([122, 162, 247])
     property string effectMessage: ""
     property string customMessage: ""
-    property real pendingBrightness: 0
-    property real pendingSpeed: 0
-    property var music: DaemonClient.status.music || ({ enabled: false })
+    property real pendingBrightness: -1
+    property real pendingSpeed: -1
+    property var musicState: ({ enabled: false })
+    readonly property var music: root.musicState
     property var sources: []
     property int selectedNode: 0
     property string musicError: ""
@@ -105,10 +106,33 @@ PageScroll {
     }
 
     function hex(rgb): string {
-        if (!rgb || rgb.length < 3)
-            return "#000000";
+        const color = rgb && rgb.length >= 3 ? rgb : [0, 0, 0];
         const part = value => Math.max(0, Math.min(255, Math.round(value))).toString(16).padStart(2, "0");
-        return `#${part(rgb[0])}${part(rgb[1])}${part(rgb[2])}`;
+        return `#${part(color[0])}${part(color[1])}${part(color[2])}`;
+    }
+
+    function effectiveBrightness(): int {
+        return root.pendingBrightness >= 0 ? Math.round(root.pendingBrightness) : Math.round(root.led.brightness ?? 0);
+    }
+
+    function effectiveSpeed(): int {
+        return root.pendingSpeed >= 0 ? Math.round(root.pendingSpeed) : Math.round(root.led.speed ?? 0);
+    }
+
+    function stopMusicIfNeeded(done, fail): void {
+        if (root.music && root.music.enabled) {
+            DaemonClient.request("music.stop", {}, result => {
+                if (result)
+                    root.musicState = result;
+                if (!result) {
+                    fail(DaemonClient.lastError || I18n.t("light.music.failed"));
+                    return;
+                }
+                done();
+            });
+            return;
+        }
+        done();
     }
 
     function parseHex(text): var {
@@ -140,20 +164,23 @@ PageScroll {
             rgb: primary,
             rgb2: accent,
             colorMode: root.rainbow ? 1 : 0,
-            brightness: Math.round(root.pendingBrightness || root.led.brightness || 0),
-            speed: Math.round(root.pendingSpeed || root.led.speed || 0),
+            brightness: root.effectiveBrightness(),
+            speed: root.effectiveSpeed(),
             direction: root.reverse ? 1 : 0
         };
         if (patch.mode === 0)
             patch.brightness = 0;
-        DaemonClient.request("led.set", patch, result => {
+        root.effectMessage = "";
+        root.stopMusicIfNeeded(() => DaemonClient.request("led.set", patch, result => {
             if (result) {
                 root.led = result;
+                root.pendingBrightness = -1;
+                root.pendingSpeed = -1;
                 root.effectMessage = I18n.t("light.applied", root.modeName(patch.mode));
             } else {
                 root.effectMessage = DaemonClient.lastError || I18n.t("light.failed");
             }
-        });
+        }), error => root.effectMessage = error);
     }
 
     function modeName(code): string {
@@ -221,15 +248,19 @@ PageScroll {
             root.customMessage = I18n.t("light.failed");
             return;
         }
-        DaemonClient.request("led.custom.set", { colors: root.custom }, result => {
+        root.customMessage = "";
+        root.stopMusicIfNeeded(() => DaemonClient.request("led.custom.set", { colors: root.custom }, result => {
             if (!result) {
                 root.customMessage = DaemonClient.lastError || I18n.t("light.failed");
                 return;
             }
+            let brightness = root.effectiveBrightness();
+            if (brightness === 0)
+                brightness = 4;
             const patch = {
                 mode: 128,
-                brightness: Math.round(root.pendingBrightness || root.led.brightness || 4) || 4,
-                speed: Math.round(root.pendingSpeed || root.led.speed || 0),
+                brightness: brightness,
+                speed: root.effectiveSpeed(),
                 colorMode: root.rainbow ? 1 : 0,
                 direction: root.reverse ? 1 : 0,
                 rgb: root.parseHex(root.primaryHex) || [255, 255, 255],
@@ -238,12 +269,14 @@ PageScroll {
             DaemonClient.request("led.set", patch, second => {
                 if (second) {
                     root.led = second;
+                    root.pendingBrightness = -1;
+                    root.pendingSpeed = -1;
                     root.customMessage = I18n.t("light.customSaved");
                 } else {
                     root.customMessage = DaemonClient.lastError || I18n.t("light.failed");
                 }
             });
-        });
+        }), error => root.customMessage = error);
     }
 
     function load(): void {
@@ -307,7 +340,8 @@ PageScroll {
             mode: AppSettings.musicMode,
             bgMode: AppSettings.musicBgMode,
             sensitivity: AppSettings.musicSensitivity,
-            bgBrightness: AppSettings.musicBgBrightness
+            bgBrightness: AppSettings.musicBgBrightness,
+            autostart: AppSettings.musicAutostart
         } : {};
         if (starting && root.selectedNode <= 0)
             return;
@@ -316,6 +350,7 @@ PageScroll {
                 root.musicError = DaemonClient.lastError;
                 return;
             }
+            root.musicState = result;
             if (starting && result.app)
                 AppSettings.musicApp = String(result.app);
         });
@@ -324,11 +359,39 @@ PageScroll {
     function configureMusic(patch): void {
         for (const key in patch)
             AppSettings["music" + key.charAt(0).toUpperCase() + key.slice(1)] = patch[key];
-        if (root.music.enabled)
-            DaemonClient.request("music.configure", patch);
+        DaemonClient.request("music.configure", patch, result => {
+            if (result)
+                root.musicState = result;
+        });
+    }
+
+    function syncStatusMusic(): void {
+        if (DaemonClient.status && DaemonClient.status.music)
+            root.musicState = DaemonClient.status.music;
+    }
+
+    Connections {
+        target: DaemonClient
+
+        function onStatusChanged() {
+            root.syncStatusMusic();
+        }
+    }
+
+    Timer {
+        interval: 100
+        running: root.live && root.music.enabled
+        repeat: true
+        onTriggered: DaemonClient.request("music.get", {}, result => {
+            if (result)
+                root.musicState = result;
+        })
     }
 
     Component.onCompleted: {
+        root.syncStatusMusic();
+        if (typeof root.music.autostart === "boolean")
+            AppSettings.musicAutostart = root.music.autostart;
         if (root.music.enabled) {
             AppSettings.musicMode = root.music.mode ?? 13;
             AppSettings.musicBgMode = root.music.bgMode ?? 0;
@@ -386,7 +449,7 @@ PageScroll {
                 placeholder: I18n.t("light.primary")
                 text: root.primaryHex
                 enabled: root.live
-                onTextChanged: root.primaryHex = text
+                onEdited: root.primaryHex = text
             }
 
             Rectangle {
@@ -401,7 +464,7 @@ PageScroll {
                 placeholder: I18n.t("light.accent")
                 text: root.accentHex
                 enabled: root.live
-                onTextChanged: root.accentHex = text
+                onEdited: root.accentHex = text
             }
 
             Rectangle {
@@ -429,7 +492,7 @@ PageScroll {
         description: I18n.t("light.brightness.desc")
         showStops: true
         stops: root.levels
-        value: root.led.brightness ?? 0
+        value: root.pendingBrightness >= 0 ? root.pendingBrightness : (root.led.brightness ?? 0)
         valueText: String(Math.round(value))
         enabled: root.live
         onMoved: value => root.pendingBrightness = value
@@ -440,7 +503,7 @@ PageScroll {
         description: I18n.t("light.speed.desc")
         showStops: true
         stops: root.levels
-        value: root.led.speed ?? 0
+        value: root.pendingSpeed >= 0 ? root.pendingSpeed : (root.led.speed ?? 0)
         valueText: String(Math.round(value))
         enabled: root.live
         onMoved: value => root.pendingSpeed = value
@@ -487,7 +550,7 @@ PageScroll {
                 placeholder: I18n.t("light.brush")
                 text: root.brushHex
                 enabled: root.live
-                onTextChanged: root.brushHex = text
+                onEdited: root.brushHex = text
             }
 
             Rectangle {
@@ -677,7 +740,63 @@ PageScroll {
 
             checked: AppSettings.musicAutostart
             enabled: root.live
-            onToggled: value => AppSettings.musicAutostart = value
+            onToggled: value => {
+                AppSettings.musicAutostart = value;
+                root.configureMusic({ autostart: value });
+            }
+        }
+    }
+
+    Rectangle {
+        visible: root.music.enabled
+        Layout.fillWidth: true
+        Layout.topMargin: Tokens.spacing.large
+        implicitHeight: previewColumn.implicitHeight + Tokens.padding.medium * 2
+        radius: Tokens.rounding.large
+        color: Colours.layer(Colours.colours.surfaceContainerLow, 1)
+
+        ColumnLayout {
+            id: previewColumn
+
+            anchors.fill: parent
+            anchors.margins: Tokens.padding.medium
+            spacing: Tokens.spacing.small
+
+            Text {
+                text: I18n.t("light.music.level")
+                color: Colours.colours.onSurfaceVariant
+                font: Tokens.font.label.small
+            }
+
+            CsProgressBar {
+                Layout.fillWidth: true
+                value: root.music.level ?? 0
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Tokens.padding.extraLarge * 4
+                spacing: Tokens.spacing.extraSmall
+
+                Repeater {
+                    model: root.music.bands && root.music.bands.length > 0 ? root.music.bands : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+                    Item {
+                        required property var modelData
+
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            width: parent.width
+                            height: parent.height * Math.max(0.05, Math.min(1, Number(parent.modelData) || 0))
+                            radius: Tokens.rounding.extraSmall
+                            color: Colours.colours.primary
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -706,8 +825,9 @@ PageScroll {
                 Layout.fillWidth: true
                 text: root.musicError !== "" ? `${I18n.t("light.music.failed")}: ${root.musicError}`
                                              : root.music.error === "silence" ? I18n.t("light.music.silence")
+                                             : root.music.error && root.music.error !== "" ? `${I18n.t("light.music.failed")}: ${root.music.error}`
                                                                               : I18n.t("light.music.hint")
-                color: root.musicError !== "" ? Colours.colours.error : Colours.colours.onSurfaceVariant
+                color: root.musicError !== "" || (root.music.error && root.music.error !== "silence") ? Colours.colours.error : Colours.colours.onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }

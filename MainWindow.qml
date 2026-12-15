@@ -259,6 +259,15 @@ FloatingWindow {
             onPresetRequested: slots => AppSettings.selection = slots.slice()
         }
 
+        Connections {
+            target: ProfileStore
+
+            function onApplied(index) {
+                if (AppSettings.page !== "settings")
+                    AppSettings.reloadToken++;
+            }
+        }
+
         Loader {
             id: pageLoader
 
@@ -266,7 +275,10 @@ FloatingWindow {
             Layout.fillHeight: true
             clip: true
 
-            sourceComponent: AppSettings.page === "advanced" ? advancedPage : AppSettings.page === "keys" ? keysPage : AppSettings.page === "macros" ? macrosPage : AppSettings.page === "lighting" ? lightingPage : AppSettings.page === "settings" ? settingsPage : switchesPage
+            sourceComponent: {
+                AppSettings.reloadToken;
+                return AppSettings.page === "advanced" ? advancedPage : AppSettings.page === "keys" ? keysPage : AppSettings.page === "macros" ? macrosPage : AppSettings.page === "lighting" ? lightingPage : AppSettings.page === "settings" ? settingsPage : switchesPage;
+            }
         }
     }
 

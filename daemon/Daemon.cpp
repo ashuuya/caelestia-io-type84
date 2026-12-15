@@ -7,8 +7,13 @@
 
 #include "HidDiscovery.h"
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QProcess>
+#include <QSaveFile>
+#include <QStandardPaths>
 
 #include <algorithm>
 #include <cmath>
@@ -56,6 +61,17 @@ void applyMusicConfig(MusicConfig *config, const QJsonObject &params)
         config->sensitivity = std::clamp(integer("sensitivity"), 1, 100);
     if (params.contains(QStringLiteral("bgBrightness")))
         config->bgBrightness = std::clamp(integer("bgBrightness"), 0, 100);
+    if (params.contains(QStringLiteral("autostart")))
+        config->autostart = params.value(QStringLiteral("autostart")).toBool();
+    if (params.contains(QStringLiteral("app")))
+        config->app = params.value(QStringLiteral("app")).toString();
+}
+
+bool isMusicCapture(const QJsonObject &props)
+{
+    const QString marker = QStringLiteral("caelestia-io-type84-music");
+    return props.value(QStringLiteral("node.name")).toString() == marker
+        || props.value(QStringLiteral("application.name")).toString() == marker;
 }
 
 QJsonArray pwDump()
@@ -228,6 +244,7 @@ Daemon::Daemon(QString runtimeDir, QObject *parent)
     }
     m_musicRenderer.setCoords(coords);
     m_musicRenderer.reset();
+    loadMusicConfig();
 }
 
 Daemon::~Daemon()
@@ -339,6 +356,7 @@ bool Daemon::refresh(QString *error)
 
     if (m_publishedConnected)
         emit event(QStringLiteral("device"), status());
+    maybeAutostartMusic();
     return true;
 }
 
@@ -361,6 +379,7 @@ void Daemon::disconnectDevice()
     m_hasGame = false;
     m_sleeping = false;
     m_publishedConnected = false;
+    m_musicAutostartTried = false;
 }
 
 void Daemon::publish()
@@ -411,7 +430,68 @@ QJsonObject Daemon::musicJson() const
         {QStringLiteral("bgMode"), m_musicConfig.bgMode},
         {QStringLiteral("sensitivity"), m_musicConfig.sensitivity},
         {QStringLiteral("bgBrightness"), m_musicConfig.bgBrightness},
+        {QStringLiteral("autostart"), m_musicConfig.autostart},
     };
+}
+
+QString Daemon::musicConfigPath() const
+{
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+        + QStringLiteral("/caelestia-io-type84/music.json");
+}
+
+void Daemon::loadMusicConfig()
+{
+    QFile file(musicConfigPath());
+    if (!file.open(QIODevice::ReadOnly))
+        return;
+    const QJsonObject data = QJsonDocument::fromJson(file.readAll()).object();
+    if (!data.isEmpty())
+        applyMusicConfig(&m_musicConfig, data);
+}
+
+void Daemon::saveMusicConfig() const
+{
+    const QString path = musicConfigPath();
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return;
+    const QJsonObject data {
+        {QStringLiteral("mode"), m_musicConfig.mode},
+        {QStringLiteral("bgMode"), m_musicConfig.bgMode},
+        {QStringLiteral("sensitivity"), m_musicConfig.sensitivity},
+        {QStringLiteral("bgBrightness"), m_musicConfig.bgBrightness},
+        {QStringLiteral("autostart"), m_musicConfig.autostart},
+        {QStringLiteral("app"), m_musicConfig.app},
+    };
+    file.write(QJsonDocument(data).toJson(QJsonDocument::Indented));
+    file.commit();
+}
+
+void Daemon::maybeAutostartMusic()
+{
+    if (m_musicAutostartTried || m_musicEnabled || m_sleeping || m_calibrating || !m_transport.isOpen())
+        return;
+    if (!m_musicConfig.autostart || m_musicConfig.app.isEmpty())
+        return;
+    m_musicAutostartTried = true;
+    QJsonArray sources;
+    QString error;
+    if (!musicSources(&sources, &error))
+        return;
+    for (const QJsonValue &value : sources) {
+        const QJsonObject source = value.toObject();
+        if (source.value(QStringLiteral("app")).toString() != m_musicConfig.app)
+            continue;
+        if (!source.value(QStringLiteral("running")).toBool())
+            continue;
+        startMusic(source.value(QStringLiteral("nodeId")).toVariant().toInt(),
+                   m_musicConfig.app,
+                   source.value(QStringLiteral("media")).toString(),
+                   &error);
+        return;
+    }
 }
 
 bool Daemon::musicSources(QJsonArray *sources, QString *error)
@@ -432,7 +512,7 @@ bool Daemon::musicSources(QJsonArray *sources, QString *error)
             continue;
 
         const QString node = props.value(QStringLiteral("node.name")).toString();
-        if (node == QStringLiteral("caelestia-io-type84-music"))
+        if (isMusicCapture(props))
             continue;
 
         out.append(QJsonObject {
@@ -562,6 +642,8 @@ void Daemon::startMusic(int nodeId, const QString &app, const QString &media, QS
         const QJsonObject props = info.value(QStringLiteral("props")).toObject();
         if (props.value(QStringLiteral("media.class")).toString() != QStringLiteral("Stream/Output/Audio"))
             continue;
+        if (isMusicCapture(props))
+            continue;
         const QString streamApp = props.value(QStringLiteral("application.name")).toString(props.value(QStringLiteral("node.name")).toString());
         if (streamApp != targetApp)
             continue;
@@ -607,11 +689,12 @@ void Daemon::startMusic(int nodeId, const QString &app, const QString &media, QS
             QStringLiteral("--target"),
             QString::number(id),
             QStringLiteral("-P"),
-            QStringLiteral("stream.capture.sink=true node.passive=true"),
+            QStringLiteral("stream.capture.sink=true node.passive=true media.role=DSP node.name=caelestia-io-type84-music application.name=caelestia-io-type84-music"),
+            QStringLiteral("--latency=50ms"),
             QStringLiteral("--format"),
             QStringLiteral("s16"),
             QStringLiteral("--rate"),
-            QStringLiteral("48000"),
+            QStringLiteral("16000"),
             QStringLiteral("--channels"),
             QStringLiteral("2"),
             QStringLiteral("-"),
@@ -631,6 +714,9 @@ void Daemon::startMusic(int nodeId, const QString &app, const QString &media, QS
     }
 
     m_musicEnabled = true;
+    m_musicConfig.app = targetApp;
+    m_musicAutostartTried = true;
+    saveMusicConfig();
     m_musicTimer.start();
     publish();
 }
@@ -670,7 +756,7 @@ void Daemon::readMusicAudio()
         if (capture.process != process)
             continue;
         capture.pcm.append(process->readAllStandardOutput());
-        constexpr int Keep = 48000 * 4 / 2;
+        constexpr int Keep = 32000; // 0.5 s of 16 kHz stereo s16
         if (capture.pcm.size() > Keep)
             capture.pcm.remove(0, capture.pcm.size() - Keep);
         return;
@@ -700,7 +786,7 @@ void Daemon::sendMusicTick()
         }
         m_musicWakePending = false;
     }
-    constexpr int Bytes = 4096;
+    constexpr int Bytes = 2048; // 512 stereo frames = 32 ms at 16 kHz
     QVector<int> mixed(Bytes / 2, 0);
     bool any = false;
     for (MusicCapture &capture : m_musicCaptures) {
@@ -721,7 +807,7 @@ void Daemon::sendMusicTick()
     for (int i = 0; i < Bytes / 2; ++i)
         samples[i] = static_cast<qint16>(std::clamp(mixed.at(i), -32768, 32767));
 
-    constexpr int Frames = 1024;
+    constexpr int Frames = 512;
     QVector<double> mono(Frames);
     double energy = 0;
     for (int i = 0; i < Frames; ++i) {
@@ -737,8 +823,8 @@ void Daemon::sendMusicTick()
     if (rawRms >= 38.0) {
         amp = std::min(1.0, std::pow((rawRms / 9500.0) * sensMul, 0.72));
 
-        // 16 Goertzel bins over the last 256 samples (21 ms at 48 kHz), Hann
-        // window, same frequencies and pink-slope gains as the prototype.
+        // 16 Goertzel bins over the last 256 samples at 16 kHz, Hann window,
+        // same frequencies and pink-slope gains as the prototype.
         constexpr int Window = 256;
         QVector<double> windowed(Window);
         const int start = Frames - Window;
@@ -749,7 +835,7 @@ void Daemon::sendMusicTick()
         constexpr double invLength = 2.0 / Window;
         for (int i = 0; i < MusicBands.size(); ++i) {
             const double freq = MusicBands.at(i);
-            const double coeff = 2.0 * std::cos(2.0 * M_PI * freq / 48000.0);
+            const double coeff = 2.0 * std::cos(2.0 * M_PI * freq / 16000.0);
             double s1 = 0;
             double s2 = 0;
             for (double value : windowed) {
@@ -1557,6 +1643,9 @@ QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QSt
 
     if (method == QStringLiteral("music.configure")) {
         applyMusicConfig(&m_musicConfig, params);
+        m_musicAutostartTried = false;
+        saveMusicConfig();
+        maybeAutostartMusic();
         publish();
         return musicJson();
     }
@@ -1600,6 +1689,7 @@ QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QSt
 
         QString error;
         applyMusicConfig(&m_musicConfig, params);
+        saveMusicConfig();
         startMusic(nodeId, app, media, &error);
         if (!m_musicEnabled) {
             if (errorCode)

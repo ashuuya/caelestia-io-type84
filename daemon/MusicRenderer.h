@@ -7,6 +7,7 @@
 #pragma once
 
 #include <QPoint>
+#include <QString>
 #include <QVector>
 
 struct LedColor {
@@ -20,6 +21,8 @@ struct MusicConfig {
     int bgMode = 0;
     int sensitivity = 65;
     int bgBrightness = 25;
+    bool autostart = false;
+    QString app;
 };
 
 class MusicRenderer {

@@ -28,6 +28,7 @@ Singleton {
     property string musicApp: ""
     property bool loaded: false
     property bool loading: false
+    property int reloadToken: 0
 
     function load(text) {
         root.loading = true;

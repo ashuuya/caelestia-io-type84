@@ -20,6 +20,7 @@ Rectangle {
     property bool readOnly: false
     property color notch: root.palette.ready ? root.palette.layer(root.palette.colours.surfaceContainerLow, 1) : "transparent"
     signal accepted()
+    signal edited()
 
     implicitHeight: Tokens.padding.extraLarge * 2
     implicitWidth: Tokens.font.body.medium.pointSize * 24
@@ -61,6 +62,7 @@ Rectangle {
         echoMode: root.password ? TextInput.Password : TextInput.Normal
         clip: true
         onAccepted: root.accepted()
+        onTextEdited: root.edited()
     }
 
     Rectangle {

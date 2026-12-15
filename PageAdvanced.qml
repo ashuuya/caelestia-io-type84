@@ -8,6 +8,7 @@ import QtQuick.Layouts
 import Caelestia.Config
 import "i18n"
 import "js/keymap.js" as Keymap
+import "js/assign.js" as Assign
 
 PageScroll {
     id: root
@@ -17,16 +18,43 @@ PageScroll {
     property var keyBindings: []
     property int action1Hid: 0
     property int action2Hid: 0
+    property int action3Hid: 0
+    property int action4Hid: 0
+    property real dksMake1: 0.8
+    property real dksMake2: 2.6
+    property real dksBreak1: 2.6
+    property real dksBreak2: 0.8
     property var stages: [["hold", "off", "off", "off"], ["off", "hold", "hold", "off"], ["off", "off", "off", "off"], ["off", "off", "off", "off"]]
 
     readonly property var first: root.selection.length === 1 ? Keymap.bySlot[root.selection[0]] : null
     readonly property bool live: DaemonClient.status.connected === true && DaemonClient.status.sleeping !== true
     readonly property string dash: I18n.t("common.notAvailable")
     readonly property int dksIndex: {
-        const binding = root.first ? root.keyBindings[root.first.slot] : null;
-        return binding && binding[0] === 8 ? binding[1] : root.first ? root.first.slot % 64 : 0;
+        if (!root.first)
+            return -1;
+        const binding = root.keyBindings[root.first.slot];
+        if (binding && binding[0] === 8)
+            return binding[1];
+        const used = {};
+        for (let slot = 0; slot < 128; ++slot) {
+            const item = root.keyBindings[slot];
+            if (item && item[0] === 8)
+                used[item[1]] = true;
+        }
+        const preferred = root.first.slot % 64;
+        if (!used[preferred])
+            return preferred;
+        for (let index = 0; index < 64; ++index) {
+            if (!used[index])
+                return index;
+        }
+        return -1;
     }
-    readonly property var actionOptions: Keymap.all.map(key => ({ value: `key:${key.hid}`, text: key.label }))
+    readonly property var actionOptions: Object.keys(Assign.hidNames)
+        .map(code => Number(code))
+        .filter(code => code > 0)
+        .sort((a, b) => a - b)
+        .map(code => ({ value: `key:${code}`, text: Assign.hidNames[code] }))
     readonly property var stageOptions: [
         { value: "off", text: I18n.t("adv.dksOff") },
         { value: "tap", text: I18n.t("adv.dksTap") },
@@ -57,7 +85,14 @@ PageScroll {
 
     readonly property var specialHoldOptions: {
         I18n.language;
-        return [100, 200, 300, 400, 500, 600, 700, 800, 900, 1000].map(ms => ({ value: String(ms), text: `${ms} ${I18n.t("unit.ms")}` }));
+        const values = [];
+        for (let ms = 50; ms <= 1000; ms += 10)
+            values.push(ms);
+        const current = Math.round(root.specialHoldMs);
+        if (values.indexOf(current) < 0 && current > 0)
+            values.push(current);
+        values.sort((a, b) => a - b);
+        return values.map(ms => ({ value: String(ms), text: `${ms} ${I18n.t("unit.ms")}` }));
     }
 
     property int specialType: 0
@@ -68,11 +103,26 @@ PageScroll {
     property string requestError: ""
 
     readonly property var specialKeyOptions: {
-        const hids = [4, 7, 26, 22, 44, 224, 225, 226, 227, 228, 229, 230, 43, 40, 41, 80, 81, 82, 79, 30, 31, 32, 33];
-        return hids.map(hid => {
-            const key = Keymap.all.find(item => item.hid === hid);
-            return { value: `key:${hid}`, text: key ? key.label : `HID ${hid}` };
-        });
+        const hids = Object.keys(Assign.hidNames).map(Number).filter(code => code > 0).sort((a, b) => a - b);
+        return hids.map(hid => ({ value: `key:${hid}`, text: Assign.hidNames[hid] }));
+    }
+    readonly property var activeSpecials: {
+        const out = [];
+        const seen = {};
+        for (let slot = 0; slot < 128; ++slot) {
+            const b = root.keyBindings[slot];
+            if (!b || [11, 12, 8, 9, 10].indexOf(b[0]) < 0)
+                continue;
+            if (b[0] === 11 || b[0] === 12) {
+                const signature = `${b[0]}:${b[2]}:${b[3]}`;
+                if (seen[signature])
+                    continue;
+                seen[signature] = true;
+            }
+            const key = Keymap.bySlot[slot];
+            out.push({ slot: slot, label: key ? key.label : String(slot), binding: b });
+        }
+        return out;
     }
 
     function defaultStages(): var {
@@ -107,11 +157,23 @@ PageScroll {
         if (!entry) {
             root.action1Hid = 0;
             root.action2Hid = 0;
+            root.action3Hid = 0;
+            root.action4Hid = 0;
+            root.dksMake1 = 0.8;
+            root.dksMake2 = 2.6;
+            root.dksBreak1 = 2.6;
+            root.dksBreak2 = 0.8;
             root.stages = root.defaultStages();
             return;
         }
         root.action1Hid = entry.actions[0] || 0;
         root.action2Hid = entry.actions[1] || 0;
+        root.action3Hid = entry.actions[2] || 0;
+        root.action4Hid = entry.actions[3] || 0;
+        root.dksMake1 = entry.make1 ?? 0.8;
+        root.dksMake2 = entry.make2 ?? 2.6;
+        root.dksBreak1 = entry.break1 ?? 2.6;
+        root.dksBreak2 = entry.break2 ?? 0.8;
         root.stages = entry.stages.map(row => row.slice());
     }
 
@@ -124,22 +186,31 @@ PageScroll {
     function assignDks(): void {
         if (!root.first || !root.action1Hid)
             return;
+        if (root.dksIndex < 0) {
+            root.requestError = I18n.t("adv.dksNoSlot");
+            return;
+        }
+        root.requestError = "";
         const entry = {
-            make1: 0.8,
-            make2: 2.6,
-            break1: 2.6,
-            break2: 0.8,
-            actions: [root.action1Hid, root.action2Hid, 0, 0],
+            make1: root.dksMake1,
+            make2: root.dksMake2,
+            break1: root.dksBreak1,
+            break2: root.dksBreak2,
+            actions: [root.action1Hid, root.action2Hid, root.action3Hid, root.action4Hid],
             stages: root.stages
         };
         DaemonClient.request("dks.set", { slot: root.dksIndex, entry: entry }, result => {
-            if (!result || !result.entries)
+            if (!result || !result.entries) {
+                root.requestError = DaemonClient.lastError;
                 return;
+            }
             root.dksEntries = result.entries;
             DaemonClient.request("keys.set", { slot: root.first.slot, binding: [8, root.dksIndex, 0, 0] }, answer => {
                 if (answer && answer.bindings) {
                     root.keyBindings = answer.bindings;
                     root.syncDks();
+                } else {
+                    root.requestError = DaemonClient.lastError;
                 }
             });
         });
@@ -148,10 +219,13 @@ PageScroll {
     function clearDks(): void {
         if (!root.first)
             return;
+        root.requestError = "";
         DaemonClient.request("keys.set", { slot: root.first.slot, binding: [0, 0, 0, 0] }, answer => {
             if (answer && answer.bindings) {
                 root.keyBindings = answer.bindings;
                 root.syncDks();
+            } else {
+                root.requestError = DaemonClient.lastError;
             }
         });
     }
@@ -191,10 +265,13 @@ PageScroll {
     function assignBinding(binding): void {
         if (!root.first)
             return;
+        root.requestError = "";
         DaemonClient.request("keys.set", { slot: root.first.slot, binding: binding }, result => {
             if (result && result.bindings) {
                 root.keyBindings = result.bindings;
                 root.syncDks();
+            } else {
+                root.requestError = DaemonClient.lastError;
             }
         });
     }
@@ -207,13 +284,40 @@ PageScroll {
         else if (root.specialType === 12)
             root.assignBinding([12, 0, root.specialHid1, root.specialHid2]);
         else if (root.specialType === 9)
-            root.assignBinding([9, root.specialHid1, root.specialHid2, Math.max(5, Math.min(250, Math.round(root.specialHoldMs / 10)))]);
+            root.assignBinding([9, root.specialHid1, root.specialHid2, Math.max(5, Math.min(100, Math.round(root.specialHoldMs / 10)))]);
         else if (root.specialType === 10)
             root.assignBinding([10, root.specialHid1, 0, 0]);
     }
 
+    function clearSpecialAt(slot): void {
+        const current = root.keyBindings[slot];
+        if (!current)
+            return;
+        root.requestError = "";
+        const bindings = root.keyBindings.slice();
+        if (current[0] === 11 || current[0] === 12) {
+            for (let index = 0; index < bindings.length; ++index) {
+                const other = bindings[index];
+                if (other && other[0] === current[0] && other[2] === current[2] && other[3] === current[3])
+                    bindings[index] = [0, 0, 0, 0];
+            }
+        } else {
+            bindings[slot] = [0, 0, 0, 0];
+        }
+        DaemonClient.request("keys.set", { bindings: bindings, fn: false }, result => {
+            if (result && result.bindings) {
+                root.keyBindings = result.bindings;
+                root.syncDks();
+            } else {
+                root.requestError = DaemonClient.lastError;
+            }
+        });
+    }
+
     function clearSpecial(): void {
-        root.assignBinding([0, 0, 0, 0]);
+        if (!root.first)
+            return;
+        root.clearSpecialAt(root.first.slot);
     }
 
     // SOCD and Rapid Snap link a pair: both keys point at each other.
@@ -227,20 +331,38 @@ PageScroll {
         root.requestError = "";
         const first = type === 11 ? [11, root.specialSocdMode, b.hid, a.hid] : [12, 0, b.hid, a.hid];
         const second = type === 11 ? [11, root.specialSocdMode, a.hid, b.hid] : [12, 0, a.hid, b.hid];
-        DaemonClient.request("keys.set", { slot: a.slot, binding: first }, result => {
-            if (!result || !result.bindings) {
-                root.requestError = DaemonClient.lastError;
-                return;
-            }
-            DaemonClient.request("keys.set", { slot: b.slot, binding: second }, answer => {
-                if (!answer || !answer.bindings) {
-                    root.requestError = DaemonClient.lastError;
-                    return;
-                }
-                root.keyBindings = answer.bindings;
+        const bindings = root.keyBindings.length >= 128 ? root.keyBindings.slice() : null;
+        if (!bindings) {
+            root.requestError = I18n.t("keys.failed");
+            return;
+        }
+        bindings[a.slot] = first;
+        bindings[b.slot] = second;
+        DaemonClient.request("keys.set", { bindings: bindings, fn: false }, result => {
+            if (result && result.bindings) {
+                root.keyBindings = result.bindings;
                 root.syncDks();
-            });
+            } else {
+                root.requestError = DaemonClient.lastError;
+            }
         });
+    }
+
+    function describeSpecial(binding): string {
+        if (!binding)
+            return "";
+        const hid = code => Assign.hidNames[code] || `HID ${code}`;
+        if (binding[0] === 8)
+            return I18n.t("keys.binding.dks", binding[1] + 1);
+        if (binding[0] === 9)
+            return I18n.t("keys.binding.mt", hid(binding[1]), hid(binding[2]), binding[3] * 10);
+        if (binding[0] === 10)
+            return I18n.t("keys.binding.tgl", hid(binding[1]));
+        if (binding[0] === 11)
+            return I18n.t("keys.binding.socd", binding[1], hid(binding[2]), hid(binding[3]));
+        if (binding[0] === 12)
+            return I18n.t("keys.binding.rs", hid(binding[2]), hid(binding[3]));
+        return "";
     }
 
     Component.onCompleted: root.loadDks()
@@ -282,6 +404,32 @@ PageScroll {
         }
     }
 
+    SettingRow {
+        label: I18n.t("adv.dksAction3")
+        description: I18n.t("adv.dksAction3.desc")
+
+        CsComboBox {
+            options: root.actionOptions
+            value: root.action3Hid ? `key:${root.action3Hid}` : ""
+            placeholder: root.dash
+            enabled: root.live && root.first !== null
+            onSelected: value => root.action3Hid = Number(value.slice(4))
+        }
+    }
+
+    SettingRow {
+        label: I18n.t("adv.dksAction4")
+        description: I18n.t("adv.dksAction4.desc")
+
+        CsComboBox {
+            options: root.actionOptions
+            value: root.action4Hid ? `key:${root.action4Hid}` : ""
+            placeholder: root.dash
+            enabled: root.live && root.first !== null
+            onSelected: value => root.action4Hid = Number(value.slice(4))
+        }
+    }
+
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: stageColumn.implicitHeight + Tokens.padding.medium * 2
@@ -318,6 +466,20 @@ PageScroll {
                     color: Colours.colours.onSurfaceVariant
                     font: Tokens.font.label.small
                 }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: I18n.t("adv.dksAction3")
+                    color: Colours.colours.onSurfaceVariant
+                    font: Tokens.font.label.small
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: I18n.t("adv.dksAction4")
+                    color: Colours.colours.onSurfaceVariant
+                    font: Tokens.font.label.small
+                }
             }
 
             Repeater {
@@ -351,6 +513,22 @@ PageScroll {
                         enabled: root.live && root.first !== null
                         onSelected: value => root.setStage(index, 1, value)
                     }
+
+                    CsComboBox {
+                        Layout.fillWidth: true
+                        options: root.stageOptions
+                        value: root.stages[index][2]
+                        enabled: root.live && root.first !== null
+                        onSelected: value => root.setStage(index, 2, value)
+                    }
+
+                    CsComboBox {
+                        Layout.fillWidth: true
+                        options: root.stageOptions
+                        value: root.stages[index][3]
+                        enabled: root.live && root.first !== null
+                        onSelected: value => root.setStage(index, 3, value)
+                    }
                 }
             }
 
@@ -361,7 +539,7 @@ PageScroll {
                 CsButton {
                     text: I18n.t("adv.dksAssign")
                     primary: true
-                    enabled: root.live && root.first !== null && root.action1Hid !== 0
+                    enabled: root.live && root.first !== null && root.action1Hid !== 0 && root.dksIndex >= 0
                     onClicked: root.assignDks()
                 }
 
@@ -548,6 +726,60 @@ PageScroll {
                     tonal: true
                     enabled: root.live && root.selection.length === 2
                     onClicked: root.linkPair(12)
+                }
+            }
+        }
+    }
+
+    SectionHeader {
+        text: I18n.t("adv.activeTitle")
+        Layout.topMargin: Tokens.spacing.large
+    }
+
+    Rectangle {
+        Layout.fillWidth: true
+        implicitHeight: activeColumn.implicitHeight + Tokens.padding.medium * 2
+        radius: Tokens.rounding.large
+        color: Colours.layer(Colours.colours.surfaceContainerLow, 1)
+
+        ColumnLayout {
+            id: activeColumn
+
+            anchors.fill: parent
+            anchors.margins: Tokens.padding.medium
+            spacing: Tokens.spacing.small
+
+            Text {
+                Layout.fillWidth: true
+                visible: root.activeSpecials.length === 0
+                text: I18n.t("adv.activeEmpty")
+                color: Colours.colours.onSurfaceVariant
+                font: Tokens.font.body.small
+                wrapMode: Text.WordWrap
+            }
+
+            Repeater {
+                model: root.activeSpecials
+
+                RowLayout {
+                    required property var modelData
+
+                    Layout.fillWidth: true
+                    spacing: Tokens.spacing.small
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: `${modelData.label} — ${root.describeSpecial(modelData.binding)}`
+                        color: Colours.colours.onSurface
+                        font: Tokens.font.body.small
+                        elide: Text.ElideRight
+                    }
+
+                    CsButton {
+                        text: I18n.t("adv.activeClear")
+                        flat: true
+                        onClicked: root.clearSpecialAt(modelData.slot)
+                    }
                 }
             }
         }

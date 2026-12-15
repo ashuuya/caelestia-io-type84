@@ -301,6 +301,8 @@ PageScroll {
     }
 
     SliderRow {
+        id: topSlider
+
         label: I18n.t("switches.deadzoneTop")
         description: I18n.t("switches.deadzoneTop.desc")
         first: true
@@ -316,6 +318,8 @@ PageScroll {
     }
 
     SliderRow {
+        id: bottomSlider
+
         label: I18n.t("switches.deadzoneBottom")
         description: I18n.t("switches.deadzoneBottom.desc")
         last: true

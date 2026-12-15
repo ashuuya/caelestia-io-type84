@@ -9,7 +9,10 @@ var modifierBits = [
     { mask: 0x01, label: "LCtrl" },
     { mask: 0x02, label: "LShift" },
     { mask: 0x04, label: "LAlt" },
-    { mask: 0x08, label: "Win" }
+    { mask: 0x08, label: "Win" },
+    { mask: 0x10, label: "RCtrl" },
+    { mask: 0x20, label: "RShift" },
+    { mask: 0x40, label: "RAlt" }
 ];
 
 var hidNames = {
@@ -142,6 +145,21 @@ function hidOptions(lang) {
         .map(code => Number(code))
         .sort((a, b) => a - b)
         .map(code => ({ value: String(code), text: `${hidNames[code]} (HID ${code})` }));
+}
+
+function consumerLabel(usage, lang) {
+    const found = consumers.find(item => item.value === usage);
+    return found ? (lang === "ru" ? found.ru : found.en) : `0x${Number(usage).toString(16)}`;
+}
+
+function mouseLabel(sub, val, lang) {
+    const found = mouseActions.find(item => item.sub === sub && item.val === val);
+    return found ? (lang === "ru" ? found.ru : found.en) : `${sub}, ${val}`;
+}
+
+function funcLabel(id, lang) {
+    const found = funcs.find(item => item.id === id);
+    return found ? (lang === "ru" ? found.ru : found.en) : String(id);
 }
 
 function consumerOptions(lang) {

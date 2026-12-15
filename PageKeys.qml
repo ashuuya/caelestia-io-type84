@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Keys page: the deck selection, the physical slot and the current assignment.
-// Stage 2 edits keyboard-to-keyboard remaps and reset; other binding types are
-// visible but stay untouched until their editors arrive.
+// Edits keyboard, media, mouse, function and macro bindings through keys.set.
 
 import QtQuick
 import QtQuick.Layouts
@@ -109,21 +108,66 @@ PageScroll {
             return root.dash;
         if (binding[0] === 0 && binding[1] === 0 && binding[2] === 0 && binding[3] === 0)
             return I18n.t("keys.binding.default");
+        const hid = code => Assign.hidNames[code] || `HID ${code}`;
         if (binding[0] === 2) {
-            const key = Assign.hidNames[binding[2]] || `HID ${binding[2]}`;
+            if (binding[1] === 0 && binding[2] === 0)
+                return I18n.t("keys.binding.disabled");
             const mods = Assign.modifierBits.filter(bit => binding[1] & bit.mask).map(bit => bit.label);
+            const key = binding[2] === 0 ? "" : hid(binding[2]);
+            if (key === "")
+                return mods.join(" + ");
             return mods.length > 0 ? `${mods.join(" + ")} + ${key}` : key;
         }
-        if (binding[0] === 6)
-            return I18n.t("keys.binding.macro", binding[1] + 1);
+        if (binding[0] === 3) {
+            const usage = binding[1] | (binding[2] << 8);
+            return I18n.t("keys.binding.media", Assign.consumerLabel(usage, I18n.language));
+        }
+        if (binding[0] === 1)
+            return I18n.t("keys.binding.mouse", Assign.mouseLabel(binding[1], binding[2], I18n.language));
+        if (binding[0] === 6) {
+            const mode = binding[2] === 254 ? I18n.t("keys.binding.macroHeld")
+                : binding[2] === 255 ? I18n.t("keys.binding.macroToggle")
+                : I18n.t("keys.binding.macroRepeat", Math.max(1, binding[2]));
+            return I18n.t("keys.binding.macroFull", binding[1] + 1, mode);
+        }
+        if (binding[0] === 8)
+            return I18n.t("keys.binding.dks", binding[1] + 1);
+        if (binding[0] === 9)
+            return I18n.t("keys.binding.mt", hid(binding[1]), hid(binding[2]), binding[3] * 10);
+        if (binding[0] === 10)
+            return I18n.t("keys.binding.tgl", hid(binding[1]));
+        if (binding[0] === 11)
+            return I18n.t("keys.binding.socd", binding[1], hid(binding[2]), hid(binding[3]));
+        if (binding[0] === 12)
+            return I18n.t("keys.binding.rs", hid(binding[2]), hid(binding[3]));
+        if (binding[0] === 13) {
+            const id = (binding[1] << 16) | (binding[2] << 8) | binding[3];
+            return I18n.t("keys.binding.func", Assign.funcLabel(id, I18n.language));
+        }
         return I18n.t("keys.binding.special");
     }
 
     function syncFromBinding(): void {
         const b = root.binding;
-        if (b && b[0] === 2) {
+        root.keyHid = 4;
+        root.modMask = 0;
+        root.mediaValue = "";
+        root.mouseValue = "";
+        root.funcValue = "";
+        root.macroValue = "";
+        if (!b)
+            return;
+        if (b[0] === 2) {
             root.keyHid = b[2];
             root.modMask = b[1];
+        } else if (b[0] === 3) {
+            root.mediaValue = String(b[1] | (b[2] << 8));
+        } else if (b[0] === 1) {
+            root.mouseValue = `${b[1]}:${b[2]}`;
+        } else if (b[0] === 13) {
+            root.funcValue = String((b[1] << 16) | (b[2] << 8) | b[3]);
+        } else if (b[0] === 6) {
+            root.macroValue = String(b[1]);
         }
     }
 
@@ -165,8 +209,12 @@ PageScroll {
         }
         root.message = "";
         DaemonClient.request("keys.set", { bindings: bindings, fn: root.fnLayer }, result => {
-            if (result && result.bindings)
+            if (result && result.bindings) {
                 root.bindings = result.bindings;
+                root.message = "";
+            } else {
+                root.message = DaemonClient.lastError || I18n.t("keys.failed");
+            }
         });
     }
 
@@ -319,7 +367,7 @@ PageScroll {
                 }
             }
 
-            RowLayout {
+            Flow {
                 Layout.fillWidth: true
                 spacing: Tokens.spacing.extraSmall
 
@@ -331,10 +379,6 @@ PageScroll {
                         active: (root.modMask & modelData.mask) !== 0
                         onClicked: root.toggleMod(modelData.mask)
                     }
-                }
-
-                Item {
-                    Layout.fillWidth: true
                 }
             }
 

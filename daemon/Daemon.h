@@ -41,6 +41,10 @@ private:
     void stopMusic(bool sendClear, const QString &reason = {});
     bool musicSources(QJsonArray *sources, QString *error);
     QJsonObject musicJson() const;
+    void loadMusicConfig();
+    void saveMusicConfig() const;
+    QString musicConfigPath() const;
+    void maybeAutostartMusic();
     bool connectDevice(QString *error);
     bool refresh(QString *error);
     HidReply writeWithRetry(quint8 command, int contentSize, const QByteArray &content);
@@ -92,4 +96,5 @@ private:
     QString m_musicError;
     QElapsedTimer m_musicWakeGate;
     bool m_musicWakePending = false;
+    bool m_musicAutostartTried = false;
 };
