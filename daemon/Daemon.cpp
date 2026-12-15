@@ -20,6 +20,10 @@
 
 namespace {
 
+// The prototype polls every 300 s while awake so HID traffic does not keep
+// the 2.4G keyboard from entering firmware sleep (default 3 min).
+constexpr int PollIntervalMs = 300000;
+
 const QVector<int> MusicSlots {
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 99, 104, 107,
     16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 92, 103, 105,
@@ -952,7 +956,7 @@ HidReply Daemon::writeWithRetry(quint8 command, int contentSize, const QByteArra
         reply = m_transport.transact(command, contentSize, content);
     }
     if (!m_sleeping)
-        m_timer.start(reply.ok() ? 30000 : 3000);
+        m_timer.start(reply.ok() ? PollIntervalMs : 3000);
     return reply;
 }
 
@@ -970,7 +974,7 @@ void Daemon::tick()
                 m_error = QStringLiteral("sleeping");
             } else {
                 m_error.clear();
-                m_timer.start(30000);
+                m_timer.start(PollIntervalMs);
             }
         } else {
             m_error = error;
@@ -990,7 +994,7 @@ void Daemon::tick()
         return;
     }
     if (!m_sleeping)
-        m_timer.start(30000);
+        m_timer.start(PollIntervalMs);
 }
 
 QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QString *errorCode, QString *errorMessage)
@@ -1765,7 +1769,7 @@ QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QSt
                 });
             }
             if (!m_sleeping)
-                m_timer.start(30000);
+                m_timer.start(PollIntervalMs);
             return {{QStringLiteral("macros"), macros}, {QStringLiteral("limit"), MacroBytes}};
         }
 
@@ -1807,7 +1811,7 @@ QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QSt
             return {};
         }
         if (!m_sleeping)
-            m_timer.start(30000);
+            m_timer.start(PollIntervalMs);
         return {{QStringLiteral("ok"), true}, {QStringLiteral("bytes"), blocks.size()}};
     }
 
