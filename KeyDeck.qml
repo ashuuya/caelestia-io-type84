@@ -232,7 +232,7 @@ Rectangle {
             height: root.keyHeight
             horizontalAlignment: Text.AlignRight
             verticalAlignment: Text.AlignVCenter
-            text: "IO · 84"
+            text: "Type 84"
             color: Colours.colours.onSurfaceVariant
             font.family: Tokens.font.label.small.family
             font.weight: Tokens.font.label.small.weight
