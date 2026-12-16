@@ -236,17 +236,6 @@ Item {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: -Design.strokeThick
-        visible: root.activeFocus && root.enabled
-        radius: root.trackShape + Design.strokeThick
-        color: "transparent"
-        border.width: Design.strokeThick
-        border.color: root.theme.colours.primary
-        z: 2
-    }
-
     MouseArea {
         id: dragArea
 

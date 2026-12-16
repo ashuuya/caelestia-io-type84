@@ -170,17 +170,6 @@ FloatingWindow {
             }
         }
 
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -Tokens.padding.extraSmall / 2
-            visible: closeButton.activeFocus
-            radius: Tokens.rounding.full
-            color: "transparent"
-            border.width: Design.strokeThick
-            border.color: Colours.colours.primary
-            z: 2
-        }
-
         CsStateLayer {
             id: closeLayer
 

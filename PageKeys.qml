@@ -579,17 +579,6 @@ PageScroll {
             }
         }
 
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -Tokens.padding.extraSmall / 2
-            visible: modChip.activeFocus
-            radius: modChip.radius + Tokens.padding.extraSmall / 2
-            color: "transparent"
-            border.width: Design.strokeThick
-            border.color: Colours.colours.primary
-            z: 2
-        }
-
         Behavior on radius {
             NumberAnimation {
                 duration: Tokens.anim.durations.expressiveFastEffects

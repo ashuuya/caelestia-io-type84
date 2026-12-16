@@ -226,7 +226,6 @@ Rectangle {
                 required property var modelData
 
                 readonly property bool selected: root.isSelected(keycap.modelData.slot)
-                readonly property bool focused: root.activeFocus && keycap.modelData.slot === root.focusSlot
                 readonly property int calState: root.calibrationState(keycap.modelData.slot)
                 readonly property var tint: root.keyTint(keycap.modelData.slot)
                 readonly property string sub: root.subLabel(keycap.modelData.slot)
@@ -241,8 +240,8 @@ Rectangle {
 
                 radius: Tokens.rounding.small
                 color: keycap.selected ? Colours.colours.primaryContainer : keycap.tint ? Qt.rgba(keycap.tint.r, keycap.tint.g, keycap.tint.b, 0.32) : hover.containsMouse ? Colours.layer(Colours.colours.surfaceContainerHigh, 2) : Colours.layer(Colours.colours.surfaceContainerHigh, 1)
-                border.width: keycap.focused || keycap.calState === 1 || keycap.calState === 2 ? Design.strokeThick : Design.strokeThin
-                border.color: keycap.focused ? Colours.colours.primary : keycap.calState === 2 ? Colours.colours.primary : keycap.calState === 1 ? Colours.colours.tertiary : keycap.selected ? Colours.colours.primary : Colours.colours.outlineVariant
+                border.width: keycap.calState === 1 || keycap.calState === 2 ? Design.strokeThick : Design.strokeThin
+                border.color: keycap.calState === 2 ? Colours.colours.primary : keycap.calState === 1 ? Colours.colours.tertiary : keycap.selected ? Colours.colours.primary : Colours.colours.outlineVariant
                 scale: hover.containsPress ? Design.deckPressScale : 1
 
                 Behavior on scale {
@@ -364,17 +363,6 @@ Rectangle {
                 duration: Tokens.anim.durations.expressiveFastEffects
                 easing: Tokens.anim.standard
             }
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -Design.strokeThick
-            visible: chip.activeFocus && chip.enabled
-            radius: chip.radius + Design.strokeThick
-            color: "transparent"
-            border.width: Design.strokeThick
-            border.color: Colours.colours.primary
-            z: 2
         }
 
         Text {

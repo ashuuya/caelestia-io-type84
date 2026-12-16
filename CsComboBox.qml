@@ -69,17 +69,6 @@ Item {
         }
     }
 
-    Rectangle {
-        anchors.fill: buttons
-        anchors.margins: -Design.strokeThick
-        visible: root.activeFocus && root.enabled && !menu.expanded
-        radius: buttons.height / 2 + Design.strokeThick
-        color: "transparent"
-        border.width: Design.strokeThick
-        border.color: Colours.colours.primary
-        z: 2
-    }
-
     Row {
         id: buttons
 

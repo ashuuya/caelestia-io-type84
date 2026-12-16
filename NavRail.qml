@@ -202,17 +202,6 @@ Item {
             onClicked: item.clicked()
         }
 
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -Design.strokeThick
-            visible: item.activeFocus && item.enabled
-            radius: Tokens.rounding.large
-            color: "transparent"
-            border.width: Design.strokeThick
-            border.color: Colours.colours.primary
-            z: 2
-        }
-
         RowLayout {
             id: layout
 

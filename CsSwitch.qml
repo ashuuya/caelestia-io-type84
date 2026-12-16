@@ -148,17 +148,6 @@ Item {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        anchors.margins: -Design.strokeThick
-        visible: root.activeFocus && root.enabled
-        radius: Tokens.rounding.full
-        color: "transparent"
-        border.width: Design.strokeThick
-        border.color: Colours.colours.primary
-        z: 2
-    }
-
     MouseArea {
         id: area
 

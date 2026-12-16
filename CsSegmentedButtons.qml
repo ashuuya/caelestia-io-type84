@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // MD3 connected button group with single-select: shared row, outer pills,
-// square inner corners, selected pill, keyboard arrows/Enter/Space, focus ring
+// square inner corners, selected pill, keyboard arrows/Enter/Space
 // and accessible RadioButton semantics per segment.
 
 pragma ComponentBehavior: Bound
@@ -134,17 +134,6 @@ Row {
                     duration: root.duration
                     easing: Tokens.anim.standard
                 }
-            }
-
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: -Design.strokeThick
-                visible: root.activeFocus && root.enabled && segment.current
-                radius: segment.corner + Design.strokeThick
-                color: "transparent"
-                border.width: Design.strokeThick
-                border.color: root.theme.colours.primary
-                z: 2
             }
 
             CsStateLayer {
