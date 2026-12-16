@@ -16,6 +16,7 @@ Singleton {
 
     readonly property string configDir: `${Quickshell.env("XDG_CONFIG_HOME") || `${Quickshell.env("HOME")}/.config`}/caelestia-io-type84`
     readonly property string configPath: `${root.configDir}/ui.json`
+    readonly property string legacySettingsPath: `${Quickshell.env("XDG_CONFIG_HOME") || `${Quickshell.env("HOME")}/.config`}/io-type84/settings.json`
 
     property string language: "ru"
     property string page: "switches"
@@ -29,14 +30,36 @@ Singleton {
     property string musicApp: ""
     property bool loaded: false
     property bool loading: false
+    property bool _legacyTried: false
     property int reloadToken: 0
 
-    function load(text) {
-        root.loading = true;
+    function tryLegacySettings() {
+        if (root._legacyTried)
+            return;
+        root._legacyTried = true;
+        legacySettings.path = root.legacySettingsPath;
+        legacySettings.reload();
+    }
+
+    function loadLegacySettings(text) {
         try {
             const data = JSON.parse(text);
             if (data.language === "ru" || data.language === "en")
                 root.language = data.language;
+        } catch (e) {
+            console.warn("legacy settings.json:", e);
+        }
+    }
+
+    function load(text) {
+        root.loading = true;
+        let hasLanguage = false;
+        try {
+            const data = JSON.parse(text);
+            if (data.language === "ru" || data.language === "en") {
+                root.language = data.language;
+                hasLanguage = true;
+            }
             if (typeof data.page === "string")
                 root.page = data.page === "performance" ? "switches" : data.page;
             if (typeof data.fnLayer === "boolean")
@@ -60,6 +83,8 @@ Singleton {
         }
         root.loading = false;
         root.loaded = true;
+        if (!hasLanguage)
+            root.tryLegacySettings();
     }
 
     function save() {
@@ -96,7 +121,17 @@ Singleton {
         path: root.configPath
         atomicWrites: true
         onLoaded: root.load(text())
-        onLoadFailed: root.loaded = true
+        onLoadFailed: {
+            root.loaded = true;
+            root.tryLegacySettings();
+        }
+    }
+
+    FileView {
+        id: legacySettings
+
+        path: ""
+        onLoaded: root.loadLegacySettings(text())
     }
 
     Process {
