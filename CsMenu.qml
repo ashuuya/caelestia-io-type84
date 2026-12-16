@@ -33,6 +33,7 @@ MouseArea {
     property var options: []
     property var activeValue
     property bool expanded
+    property bool openedOnce: false
     property int highlightIndex: 0
     property Item focusOwner: null
 
@@ -53,6 +54,7 @@ MouseArea {
 
     onExpandedChanged: {
         if (expanded) {
+            root.openedOnce = true;
             root.attachToOverlay();
             let index = 0;
             for (let i = 0; i < root.options.length; ++i) {
@@ -152,6 +154,7 @@ MouseArea {
             return side.y - (root.thisSideY === CsMenu.Bottom ? height : 0) + root.marginY;
         }
 
+        visible: root.expanded || root.opacity > 0
         radius: Tokens.rounding.large
         color: Colours.colours.surfaceContainerLow
         // The closing surface still animates its scale for a moment; without this
@@ -198,7 +201,8 @@ MouseArea {
             Repeater {
                 id: repeater
 
-                model: root.options
+                // Large option lists (key pickers) are built only when opened.
+                model: root.openedOnce ? root.options : []
 
                 Rectangle {
                     id: item

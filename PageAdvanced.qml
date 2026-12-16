@@ -443,39 +443,47 @@ PageScroll {
             anchors.margins: Tokens.padding.medium
             spacing: Tokens.spacing.small
 
+            readonly property real labelWidth: Tokens.font.body.medium.pointSize * 9
+            readonly property real actionWidth: Math.max(0, (width - labelWidth - spacing * 4) / 4)
+
             RowLayout {
                 Layout.fillWidth: true
 
                 Text {
-                    Layout.preferredWidth: Tokens.font.body.medium.pointSize * 9
+                    Layout.preferredWidth: stageColumn.labelWidth
+                    Layout.maximumWidth: stageColumn.labelWidth
                     text: I18n.t("adv.dksStage")
                     color: Colours.colours.onSurfaceVariant
                     font: Tokens.font.label.small
                 }
 
                 Text {
-                    Layout.fillWidth: true
+                    Layout.preferredWidth: stageColumn.actionWidth
+                    Layout.maximumWidth: stageColumn.actionWidth
                     text: I18n.t("adv.dksAction1")
                     color: Colours.colours.onSurfaceVariant
                     font: Tokens.font.label.small
                 }
 
                 Text {
-                    Layout.fillWidth: true
+                    Layout.preferredWidth: stageColumn.actionWidth
+                    Layout.maximumWidth: stageColumn.actionWidth
                     text: I18n.t("adv.dksAction2")
                     color: Colours.colours.onSurfaceVariant
                     font: Tokens.font.label.small
                 }
 
                 Text {
-                    Layout.fillWidth: true
+                    Layout.preferredWidth: stageColumn.actionWidth
+                    Layout.maximumWidth: stageColumn.actionWidth
                     text: I18n.t("adv.dksAction3")
                     color: Colours.colours.onSurfaceVariant
                     font: Tokens.font.label.small
                 }
 
                 Text {
-                    Layout.fillWidth: true
+                    Layout.preferredWidth: stageColumn.actionWidth
+                    Layout.maximumWidth: stageColumn.actionWidth
                     text: I18n.t("adv.dksAction4")
                     color: Colours.colours.onSurfaceVariant
                     font: Tokens.font.label.small
@@ -493,7 +501,8 @@ PageScroll {
                     Layout.fillWidth: true
 
                     Text {
-                        Layout.preferredWidth: Tokens.font.body.medium.pointSize * 9
+                        Layout.preferredWidth: stageColumn.labelWidth
+                        Layout.maximumWidth: stageColumn.labelWidth
                         text: root.stageLabels[stageRow.index]
                         color: Colours.colours.onSurface
                         font: Tokens.font.body.small
@@ -501,7 +510,8 @@ PageScroll {
                     }
 
                     CsComboBox {
-                        Layout.fillWidth: true
+                        Layout.preferredWidth: stageColumn.actionWidth
+                        Layout.maximumWidth: stageColumn.actionWidth
                         options: root.stageOptions
                         value: root.stages[stageRow.index][0]
                         enabled: root.live && root.first !== null
@@ -509,7 +519,8 @@ PageScroll {
                     }
 
                     CsComboBox {
-                        Layout.fillWidth: true
+                        Layout.preferredWidth: stageColumn.actionWidth
+                        Layout.maximumWidth: stageColumn.actionWidth
                         options: root.stageOptions
                         value: root.stages[stageRow.index][1]
                         enabled: root.live && root.first !== null
@@ -517,7 +528,8 @@ PageScroll {
                     }
 
                     CsComboBox {
-                        Layout.fillWidth: true
+                        Layout.preferredWidth: stageColumn.actionWidth
+                        Layout.maximumWidth: stageColumn.actionWidth
                         options: root.stageOptions
                         value: root.stages[stageRow.index][2]
                         enabled: root.live && root.first !== null
@@ -525,7 +537,8 @@ PageScroll {
                     }
 
                     CsComboBox {
-                        Layout.fillWidth: true
+                        Layout.preferredWidth: stageColumn.actionWidth
+                        Layout.maximumWidth: stageColumn.actionWidth
                         options: root.stageOptions
                         value: root.stages[stageRow.index][3]
                         enabled: root.live && root.first !== null
