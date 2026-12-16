@@ -8,6 +8,7 @@ import QtQuick.Layouts
 import Caelestia.Config
 import "i18n"
 import "js/keymap.js" as Keymap
+import "js/design.js" as Design
 
 PageScroll {
     id: root
@@ -168,14 +169,14 @@ PageScroll {
     Timer {
         id: topTimer
 
-        interval: 250
+        interval: Design.sliderDebounce
         onTriggered: root.writeZone("topDeadzone", root.pendingTop, topSlider)
     }
 
     Timer {
         id: bottomTimer
 
-        interval: 250
+        interval: Design.sliderDebounce
         onTriggered: root.writeZone("bottomDeadzone", root.pendingBottom, bottomSlider)
     }
 

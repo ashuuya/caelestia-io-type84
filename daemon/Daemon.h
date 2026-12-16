@@ -86,6 +86,7 @@ private:
     MusicConfig m_musicConfig;
     QTimer m_musicTimer;
     QVector<double> m_musicBands;
+    QJsonObject m_musicPreview;
     bool m_musicEnabled = false;
     int m_musicNodeId = 0;
     int m_musicQuietTicks = 0;

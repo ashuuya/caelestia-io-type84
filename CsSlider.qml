@@ -8,14 +8,17 @@
 // Reference: /etc/xdg/quickshell/caelestia/components/controls/StyledSlider.qml
 //            and modules/nexus/common/SliderRow.qml
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Caelestia.Config
+import "js/design.js" as Design
 
 Item {
     id: root
 
-    readonly property var palette: Colours
-    readonly property bool ready: root.palette.ready
+    readonly property var theme: Colours
+    readonly property bool ready: root.theme.ready
     readonly property real trackHeight: Tokens.padding.medium * 2
     readonly property real trackShape: Tokens.rounding.small
     // The track ends facing the handle are nearly square, like the reference.
@@ -49,12 +52,23 @@ Item {
     // Stop dots are only meaningful where stops are real levels; continuous
     // sliders leave them off.
     property bool showStops: false
+    property string accessibleName: ""
 
     signal moved(real value)
 
     implicitHeight: root.trackHeight
     width: implicitWidth
     height: implicitHeight
+    activeFocusOnTab: root.enabled
+
+    Accessible.role: Accessible.Slider
+    Accessible.name: root.accessibleName
+    Accessible.focusable: true
+    Accessible.onIncreaseAction: root.stepBy(1)
+    Accessible.onDecreaseAction: root.stepBy(-1)
+    Accessible.onPressAction: root.forceActiveFocus()
+
+    onEnabledChanged: if (!root.enabled) root.focus = false
 
     onValueChanged: root.shownValue = root.value
     Component.onCompleted: Qt.callLater(() => root.animate = true)
@@ -94,6 +108,38 @@ Item {
         return root.integerStops ? Math.round(value) : value;
     }
 
+    function stepBy(direction) {
+        if (!root.enabled)
+            return;
+        const n = root.stops.length;
+        let step = 0.02;
+        if (n > 2)
+            step = 1 / (n - 1);
+        else if (n === 2 && root.integerStops)
+            step = 1 / Math.max(1, Math.abs(root.stops[1] - root.stops[0]));
+        const next = root.valueAt(root.clamp01(root.fractionOf(root.shownValue) + direction * step));
+        root.shownValue = next;
+        root.moved(next);
+    }
+
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Left || event.key === Qt.Key_Down) {
+            root.stepBy(-1);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Right || event.key === Qt.Key_Up) {
+            root.stepBy(1);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Home) {
+            root.shownValue = root.valueAt(0);
+            root.moved(root.shownValue);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_End) {
+            root.shownValue = root.valueAt(1);
+            root.moved(root.shownValue);
+            event.accepted = true;
+        }
+    }
+
     function fractionOf(v) {
         const n = root.stops.length;
         if (n < 2)
@@ -113,7 +159,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: root.activeEnd
         height: root.trackHeight
-        color: root.ready ? root.palette.colours.primary : "transparent"
+        color: root.ready ? root.theme.colours.primary : "transparent"
         radius: root.trackShape
         topRightRadius: root.innerShape
         bottomRightRadius: root.innerShape
@@ -128,7 +174,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: Math.max(0, root.width - x)
         height: root.trackHeight * Math.min(capOpacity * 2, 1)
-        color: root.ready ? root.palette.colours.secondaryContainer : "transparent"
+        color: root.ready ? root.theme.colours.secondaryContainer : "transparent"
         radius: root.trackShape
         topLeftRadius: root.innerShape
         bottomLeftRadius: root.innerShape
@@ -143,7 +189,7 @@ Item {
         implicitHeight: Tokens.padding.extraSmall * inactiveTrack.capOpacity
         opacity: inactiveTrack.capOpacity
         radius: Tokens.rounding.full
-        color: root.ready ? root.palette.colours.primary : "transparent"
+        color: root.ready ? root.theme.colours.primary : "transparent"
     }
 
     // Stop indicators sit on either track part. The first and last stops land on
@@ -168,7 +214,7 @@ Item {
             height: width
             radius: Tokens.rounding.full
             visible: root.showStops && stop.index > 0 && stop.index < root.stops.length - 1 && (stop.center <= root.activeEnd - root.stopSize / 2 || stop.center >= root.inactiveStart + root.stopSize / 2)
-            color: stop.center <= root.handleX ? root.palette.colours.onPrimary : root.palette.colours.onSecondaryContainer
+            color: stop.center <= root.handleX ? root.theme.colours.onPrimary : root.theme.colours.onSecondaryContainer
         }
     }
 
@@ -180,7 +226,7 @@ Item {
         width: root.handleWidth
         height: root.handleHeight
         radius: Tokens.rounding.full
-        color: root.ready ? root.palette.colours.primary : "transparent"
+        color: root.ready ? root.theme.colours.primary : "transparent"
 
         Behavior on height {
             NumberAnimation {
@@ -188,6 +234,17 @@ Item {
                 easing: Tokens.anim.expressiveFastSpatial
             }
         }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: -Design.strokeThick
+        visible: root.activeFocus && root.enabled
+        radius: root.trackShape + Design.strokeThick
+        color: "transparent"
+        border.width: Design.strokeThick
+        border.color: root.theme.colours.primary
+        z: 2
     }
 
     MouseArea {
@@ -200,8 +257,13 @@ Item {
         cursorShape: Qt.PointingHandCursor
         preventStealing: true
         onPressed: (mouse) => {
+            root.forceActiveFocus();
             root.shownValue = root.valueAt(root.fractionAt(mouse.x));
             root.moved(root.shownValue);
+        }
+        onWheel: wheel => {
+            wheel.accepted = true;
+            root.stepBy(wheel.angleDelta.y > 0 ? 1 : -1);
         }
         onPositionChanged: (mouse) => {
             if (pressed) {

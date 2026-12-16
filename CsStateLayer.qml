@@ -6,21 +6,24 @@
 import QtQuick
 import QtQuick.Shapes
 import Caelestia.Config
+import "js/design.js" as Design
 
 MouseArea {
     id: root
 
-    readonly property var palette: Colours
+    readonly property var theme: Colours
 
-    property color color: root.palette.colours.onSurface
+    property color color: root.theme.colours.onSurface
+    // qmllint disable missing-property
     property real radius: parent && parent.radius !== undefined ? parent.radius : 0
+    // qmllint enable missing-property
     // Split and connected shapes need corners that differ, like Caelestia's StateLayer.
     property real topLeftRadius: root.radius
     property real topRightRadius: root.radius
     property real bottomLeftRadius: root.radius
     property real bottomRightRadius: root.radius
     property bool shapeMorph: false
-    property real stateOpacity: containsMouse && enabled ? 0.08 : 0
+    property real stateOpacity: containsMouse && enabled ? Design.stateHover : 0
 
     property real pressX: width / 2
     property real pressY: height / 2
@@ -30,7 +33,7 @@ MouseArea {
         const d2 = distSq(width, 0);
         const d3 = distSq(0, height);
         const d4 = distSq(width, height);
-        return (Math.sqrt(Math.max(d1, d2, d3, d4)) + (root.shapeMorph ? 24 : 0)) * 1.3;
+        return (Math.sqrt(Math.max(d1, d2, d3, d4)) + (root.shapeMorph ? Design.shapeMorphExpansion : 0)) * Design.rippleEndFactor;
     }
     property real endRadiusAtPress
 
@@ -47,7 +50,7 @@ MouseArea {
         root.pressY = y;
         fadeAnim.complete();
         root.circleRadius = 0;
-        circle.opacity = 0.1;
+        circle.opacity = Design.statePress;
         rippleAnim.restart();
         root.endRadiusAtPress = root.endRadius;
     }

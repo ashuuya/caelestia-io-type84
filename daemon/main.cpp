@@ -4,6 +4,7 @@
 
 #include "Daemon.h"
 #include "IpcServer.h"
+#include "TrayService.h"
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -49,6 +50,8 @@ int main(int argc, char *argv[])
                                     QStringLiteral("Unix socket path"),
                                     QStringLiteral("path"));
     parser.addOption(socketOption);
+    QCommandLineOption noTrayOption(QStringLiteral("no-tray"), QStringLiteral("Do not export the tray StatusNotifierItem"));
+    parser.addOption(noTrayOption);
     parser.process(app);
 
     const QString runtimeDir = defaultRuntimeDir();
@@ -73,6 +76,10 @@ int main(int argc, char *argv[])
     QObject::connect(&app, &QCoreApplication::aboutToQuit, [&socketPath] {
         QFile::remove(socketPath);
     });
+
+    TrayService tray(&daemon);
+    if (!parser.isSet(noTrayOption) && !qEnvironmentVariableIsSet("CAELESTIA_IO_TYPE84_NO_TRAY"))
+        tray.start();
 
     daemon.start();
     qInfo("listening on %s", qPrintable(socketPath));

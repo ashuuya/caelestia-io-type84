@@ -3,6 +3,8 @@
 // Entry point. The window exists only when the Caelestia palette is readable;
 // otherwise the app says why instead of inventing colours.
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -73,7 +75,7 @@ ShellRoot {
                         width: parent.width
                         text: "IO Type 84"
                         color: systemPalette.windowText
-                        font.pointSize: 18
+                        font.pointSize: Tokens.font.title.large.pointSize
                         font.bold: true
                     }
 
@@ -81,7 +83,7 @@ ShellRoot {
                         width: parent.width
                         text: root.palette.error
                         color: systemPalette.windowText
-                        font.pointSize: 11
+                        font.pointSize: Tokens.font.body.medium.pointSize
                         wrapMode: Text.WordWrap
                     }
                 }
@@ -97,15 +99,17 @@ ShellRoot {
         }
 
         function hide(): void {
-            if (windowLoader.item)
-                windowLoader.item.hideWindow();
+            const win = windowLoader.item as MainWindow;
+            if (win)
+                win.hideWindow();
         }
 
         function toggle(): void {
             if (root._quitting)
                 return;
-            if (root.windowVisible)
-                windowLoader.item.hideWindow();
+            const win = windowLoader.item as MainWindow;
+            if (root.windowVisible && win)
+                win.hideWindow();
             else
                 root.showWindow();
         }
@@ -115,7 +119,7 @@ ShellRoot {
         }
     }
 
-    readonly property bool windowVisible: windowLoader.item !== null && windowLoader.item.visible
+    readonly property bool windowVisible: (windowLoader.item as MainWindow) !== null && (windowLoader.item as MainWindow).visible
 
     // The compositor keeps the last surface size, so a window object that was
     // resized once stays that size forever. Rebuilding it makes it map at the
@@ -133,8 +137,9 @@ ShellRoot {
         if (root._quitting)
             return;
         root._quitting = true;
-        if (windowLoader.item)
-            windowLoader.item.hideWindow();
+        const win = windowLoader.item as MainWindow;
+        if (win)
+            win.hideWindow();
         Quickshell.execDetached(["kill", "-TERM", String(Quickshell.processId)]);
     }
 }

@@ -8,6 +8,7 @@
 import QtQuick
 import Quickshell
 import M3Shapes
+import "js/design.js" as Design
 
 MaterialShape {
     id: root
@@ -76,7 +77,7 @@ MaterialShape {
     }
 
     Timer {
-        interval: 650
+        interval: Design.loadingMorphInterval
         repeat: true
         triggeredOnStart: true
         running: root.animated
@@ -106,6 +107,6 @@ MaterialShape {
         to: 360
         easing.type: Easing.Linear
         loops: Animation.Infinite
-        duration: 4666
+        duration: Design.loadingRotationDuration
     }
 }

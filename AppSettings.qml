@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// UI state only. Device profiles stay in ~/.config/io-type84 and are owned by
-// the daemon, not by the window.
+// UI state only. Local profiles, backups and their legacy importer live in
+// ProfileStore (~/.config/caelestia-io-type84); the keyboard keeps the active
+// configuration and the daemon owns the HID link.
 
 pragma Singleton
 

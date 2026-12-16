@@ -2,9 +2,12 @@
 //
 // Scrollable page body, capped to the same reading width as Caelestia Nexus.
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import Caelestia.Config
+import "js/design.js" as Design
 
 Flickable {
     id: root
@@ -45,7 +48,7 @@ Flickable {
 
     Timer {
         running: root.doneFakeFlick
-        interval: 10
+        interval: Design.fakeFlickInterval
         onTriggered: root.doneFakeFlick = false
     }
 

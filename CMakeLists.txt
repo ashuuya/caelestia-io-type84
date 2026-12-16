@@ -1,28 +1,31 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.21)
 
-project(caelestia-io-type84 VERSION 0.20.3 LANGUAGES CXX)
+project(caelestia-io-type84 VERSION 0.21.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
+include(CTest)
 
-find_package(Qt6 6.6 REQUIRED COMPONENTS Core Network)
+find_package(Qt6 6.6 REQUIRED COMPONENTS Core Network DBus)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-set(DAEMON_SOURCES
+set(DAEMON_CORE_SOURCES
     daemon/Daemon.cpp
     daemon/HidDiscovery.cpp
     daemon/HidTransport.cpp
     daemon/IpcServer.cpp
     daemon/MusicRenderer.cpp
     daemon/ProtocolIds.cpp
-    daemon/main.cpp
+    daemon/ProfileFormat.cpp
+    daemon/TrayService.cpp
 )
+set(DAEMON_SOURCES ${DAEMON_CORE_SOURCES} daemon/main.cpp)
 
 add_executable(caelestia-io-type84d ${DAEMON_SOURCES})
 target_include_directories(caelestia-io-type84d PRIVATE daemon)
-target_link_libraries(caelestia-io-type84d PRIVATE Qt6::Core Qt6::Network)
+target_link_libraries(caelestia-io-type84d PRIVATE Qt6::Core Qt6::Network Qt6::DBus)
 target_compile_definitions(caelestia-io-type84d PRIVATE CAELESTIA_IO_TYPE84_VERSION="${PROJECT_VERSION}")
 
 add_executable(caelestia-io-type84ctl daemon/ctl.cpp)
@@ -53,3 +56,37 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/caelestia-io-type84.service DESTINATIO
 
 install(FILES data/icons/hicolor/scalable/apps/caelestia-io-type84.svg
     DESTINATION share/icons/hicolor/scalable/apps)
+
+# cmake --install does not delete files removed from the source tree; clean up
+# the pre-0.20 QML pages that older installs left behind.
+install(CODE "
+    foreach(f CsFadeListView.qml CsScrollField.qml PagePerformance.qml)
+        file(REMOVE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/caelestia-io-type84/\${f}\")
+    endforeach()
+")
+
+if(BUILD_TESTING)
+    add_executable(caelestia-io-type84-music-test tests/music_test.cpp daemon/MusicRenderer.cpp)
+    target_include_directories(caelestia-io-type84-music-test PRIVATE daemon)
+    target_link_libraries(caelestia-io-type84-music-test PRIVATE Qt6::Core)
+    add_test(NAME music COMMAND caelestia-io-type84-music-test)
+
+    find_program(NODE_EXECUTABLE node)
+    if(NODE_EXECUTABLE)
+        add_test(NAME profile_format COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/profile_format_test.js)
+    endif()
+
+    add_executable(caelestia-io-type84-profile-test tests/profile_cpp_test.cpp daemon/ProfileFormat.cpp)
+    target_include_directories(caelestia-io-type84-profile-test PRIVATE daemon)
+    target_link_libraries(caelestia-io-type84-profile-test PRIVATE Qt6::Core)
+    add_test(NAME profile_cpp COMMAND caelestia-io-type84-profile-test)
+
+    find_program(DBUS_RUN_SESSION_EXECUTABLE dbus-run-session)
+    if(DBUS_RUN_SESSION_EXECUTABLE)
+        add_executable(caelestia-io-type84-tray-test tests/tray_test.cpp ${DAEMON_CORE_SOURCES})
+        target_include_directories(caelestia-io-type84-tray-test PRIVATE daemon)
+        target_link_libraries(caelestia-io-type84-tray-test PRIVATE Qt6::Core Qt6::Network Qt6::DBus)
+        target_compile_definitions(caelestia-io-type84-tray-test PRIVATE CAELESTIA_IO_TYPE84_VERSION="${PROJECT_VERSION}")
+        add_test(NAME tray COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:caelestia-io-type84-tray-test>)
+    endif()
+endif()

@@ -2,6 +2,10 @@
 //
 // Lighting page: hardware effects (mode, palette, brightness, speed,
 // direction), per-key custom RGB map and PipeWire music sync.
+//
+// LED allowlist: the numeric RGB triples below are lighting data, not UI
+// colours (white/Caelestia presets, brush colour and #000000 extinguish), and
+// the hex strings are their wire/display form. Everything else uses Colours.
 
 import QtQuick
 import QtQuick.Layouts
@@ -9,6 +13,7 @@ import Quickshell.Services.Mpris
 import Caelestia.Config
 import "i18n"
 import "js/keymap.js" as Keymap
+import "js/design.js" as Design
 
 PageScroll {
     id: root
@@ -30,7 +35,7 @@ PageScroll {
     property var sources: []
     property int selectedNode: 0
     property string musicError: ""
-    property bool autostartAttempted: false
+    property bool configSynced: false
 
     readonly property var musicModes: [
         { value: 13, ru: "Танцевать под музыку (столбцы с пиками)", en: "Dance to the music (bars with peaks)" },
@@ -87,12 +92,21 @@ PageScroll {
     readonly property string dash: I18n.t("common.notAvailable")
     readonly property bool live: DaemonClient.status.connected === true && DaemonClient.status.sleeping !== true
     readonly property var modes: {
-        I18n.language;
         return Keymap.lightingModes.map(mode => ({ value: String(mode.code), text: I18n.language === "en" ? (mode.nameEn || mode.name) : mode.name }));
     }
     readonly property var levels: [0, 1, 2, 3, 4, 5]
     readonly property var deckColors: {
         const map = {};
+        const preview = root.music && root.music.enabled ? root.music.preview : null;
+        if (preview && typeof preview === "object") {
+            for (const key in preview) {
+                const color = preview[key];
+                if (Array.isArray(color))
+                    map[key] = Qt.rgba(color[0] / 255, color[1] / 255, color[2] / 255, 1);
+            }
+            if (Object.keys(map).length > 0)
+                return map;
+        }
         if (!root.custom || root.custom.length < 128)
             return map;
         for (let slot = 0; slot < 128; ++slot) {
@@ -314,18 +328,6 @@ PageScroll {
                 if (pick)
                     root.selectedNode = pick.nodeId;
             }
-            if (!root.autostartAttempted) {
-                root.autostartAttempted = true;
-                if (AppSettings.musicAutostart && !root.music.enabled) {
-                    const saved = root.sources.find(source => String(source.app || "") === AppSettings.musicApp);
-                    const running = root.sources.find(source => source.running === true);
-                    const pick = saved || running;
-                    if (pick) {
-                        root.selectedNode = pick.nodeId;
-                        root.toggleMusic();
-                    }
-                }
-            }
         });
     }
 
@@ -357,17 +359,35 @@ PageScroll {
     }
 
     function configureMusic(patch): void {
+        root.musicError = "";
         for (const key in patch)
             AppSettings["music" + key.charAt(0).toUpperCase() + key.slice(1)] = patch[key];
         DaemonClient.request("music.configure", patch, result => {
-            if (result)
+            if (result) {
                 root.musicState = result;
+            } else {
+                root.musicError = DaemonClient.lastError || I18n.t("light.music.failed");
+            }
         });
     }
 
     function syncStatusMusic(): void {
-        if (DaemonClient.status && DaemonClient.status.music)
+        if (DaemonClient.status && DaemonClient.status.music) {
             root.musicState = DaemonClient.status.music;
+            root.applyConfigFromDaemon();
+        }
+    }
+
+    function applyConfigFromDaemon(): void {
+        if (root.configSynced || root.music.mode === undefined)
+            return;
+        root.configSynced = true;
+        if (typeof root.music.autostart === "boolean")
+            AppSettings.musicAutostart = root.music.autostart;
+        AppSettings.musicMode = root.music.mode ?? 13;
+        AppSettings.musicBgMode = root.music.bgMode ?? 0;
+        AppSettings.musicSensitivity = root.music.sensitivity ?? 65;
+        AppSettings.musicBgBrightness = root.music.bgBrightness ?? 25;
     }
 
     Connections {
@@ -379,7 +399,7 @@ PageScroll {
     }
 
     Timer {
-        interval: 100
+        interval: Design.musicPollInterval
         running: root.live && root.music.enabled
         repeat: true
         onTriggered: DaemonClient.request("music.get", {}, result => {
@@ -390,14 +410,7 @@ PageScroll {
 
     Component.onCompleted: {
         root.syncStatusMusic();
-        if (typeof root.music.autostart === "boolean")
-            AppSettings.musicAutostart = root.music.autostart;
-        if (root.music.enabled) {
-            AppSettings.musicMode = root.music.mode ?? 13;
-            AppSettings.musicBgMode = root.music.bgMode ?? 0;
-            AppSettings.musicSensitivity = root.music.sensitivity ?? 65;
-            AppSettings.musicBgBrightness = root.music.bgBrightness ?? 25;
-        }
+        root.applyConfigFromDaemon();
         root.load();
         root.loadCustom();
         root.loadMusic();
@@ -406,14 +419,14 @@ PageScroll {
     Timer {
         id: sensitivityTimer
 
-        interval: 250
+        interval: Design.sliderDebounce
         onTriggered: root.configureMusic({ sensitivity: AppSettings.musicSensitivity })
     }
 
     Timer {
         id: backgroundBrightnessTimer
 
-        interval: 250
+        interval: Design.sliderDebounce
         onTriggered: root.configureMusic({ bgBrightness: AppSettings.musicBgBrightness })
     }
 
@@ -824,6 +837,7 @@ PageScroll {
             Text {
                 Layout.fillWidth: true
                 text: root.musicError !== "" ? `${I18n.t("light.music.failed")}: ${root.musicError}`
+                                             : DaemonClient.status.sleeping && root.music.enabled ? I18n.t("light.music.sleeping")
                                              : root.music.error === "silence" ? I18n.t("light.music.silence")
                                              : root.music.error && root.music.error !== "" ? `${I18n.t("light.music.failed")}: ${root.music.error}`
                                                                               : I18n.t("light.music.hint")

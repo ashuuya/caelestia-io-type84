@@ -7,6 +7,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Caelestia.Config
+import "js/design.js" as Design
 
 Item {
     id: root
@@ -20,6 +21,64 @@ Item {
 
     implicitWidth: buttons.implicitWidth
     implicitHeight: expandBtn.implicitHeight
+    activeFocusOnTab: root.enabled
+
+    Accessible.role: Accessible.ComboBox
+    Accessible.name: root.label
+    Accessible.expandable: true
+    Accessible.expanded: menu.expanded
+    Accessible.focusable: true
+    Accessible.onPressAction: root.toggleMenu()
+
+    onEnabledChanged: if (!root.enabled) root.focus = false
+
+    function toggleMenu(): void {
+        if (root.enabled)
+            menu.expanded = !menu.expanded;
+    }
+
+    function step(delta): void {
+        if (!root.enabled || root.options.length === 0)
+            return;
+        let current = root.options.findIndex(o => o.value === root.value);
+        if (current < 0)
+            current = 0;
+        const next = Math.max(0, Math.min(root.options.length - 1, current + delta));
+        if (next !== current)
+            root.selected(root.options[next].value);
+    }
+
+    Keys.onPressed: event => {
+        if (!root.enabled)
+            return;
+        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Down) {
+            menu.expanded = true;
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Up) {
+            menu.expanded = true;
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Left) {
+            root.step(-1);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Right) {
+            root.step(1);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Escape) {
+            menu.expanded = false;
+            event.accepted = true;
+        }
+    }
+
+    Rectangle {
+        anchors.fill: buttons
+        anchors.margins: -Design.strokeThick
+        visible: root.activeFocus && root.enabled && !menu.expanded
+        radius: buttons.height / 2 + Design.strokeThick
+        color: "transparent"
+        border.width: Design.strokeThick
+        border.color: Colours.colours.primary
+        z: 2
+    }
 
     Row {
         id: buttons
@@ -36,7 +95,7 @@ Item {
             radius: implicitHeight / 2
             topRightRadius: Tokens.rounding.medium / 2
             bottomRightRadius: Tokens.rounding.medium / 2
-            color: root.enabled ? Colours.colours.secondaryContainer : Qt.alpha(Colours.colours.onSurface, 0.1)
+            color: root.enabled ? Colours.colours.secondaryContainer : Qt.alpha(Colours.colours.onSurface, Design.disabledContainer)
 
             CsStateLayer {
                 id: stateLayer
@@ -47,7 +106,8 @@ Item {
                 bottomRightRadius: leftButton.bottomRightRadius
                 enabled: root.enabled
                 color: Colours.colours.onSecondaryContainer
-                onClicked: menu.expanded = !menu.expanded
+                onPressed: root.forceActiveFocus()
+                onClicked: root.toggleMenu()
             }
 
             RowLayout {
@@ -62,7 +122,7 @@ Item {
 
                     Layout.alignment: Qt.AlignVCenter
                     text: root.label
-                    color: root.enabled ? Colours.colours.onSecondaryContainer : Qt.alpha(Colours.colours.onSurface, 0.38)
+                    color: root.enabled ? Colours.colours.onSecondaryContainer : Qt.alpha(Colours.colours.onSurface, Design.disabledContent)
                     font: Tokens.font.label.medium
                     elide: Text.ElideRight
                 }
@@ -80,7 +140,7 @@ Item {
             radius: implicitHeight / 2
             topLeftRadius: rad
             bottomLeftRadius: rad
-            color: root.enabled ? Colours.colours.secondaryContainer : Qt.alpha(Colours.colours.onSurface, 0.1)
+            color: root.enabled ? Colours.colours.secondaryContainer : Qt.alpha(Colours.colours.onSurface, Design.disabledContainer)
 
             Behavior on rad {
                 NumberAnimation {
@@ -96,7 +156,7 @@ Item {
                 anchors.horizontalCenterOffset: menu.expanded ? 0 : -Math.floor(Tokens.padding.small / 4)
                 text: "expand_more"
                 rotation: menu.expanded ? 180 : 0
-                color: root.enabled ? Colours.colours.onSecondaryContainer : Qt.alpha(Colours.colours.onSurface, 0.38)
+                color: root.enabled ? Colours.colours.onSecondaryContainer : Qt.alpha(Colours.colours.onSurface, Design.disabledContent)
 
                 Behavior on rotation {
                     NumberAnimation {
@@ -120,7 +180,8 @@ Item {
                 bottomLeftRadius: expandBtn.bottomLeftRadius
                 enabled: root.enabled
                 color: Colours.colours.onSecondaryContainer
-                onClicked: menu.expanded = !menu.expanded
+                onPressed: root.forceActiveFocus()
+                onClicked: root.toggleMenu()
             }
         }
     }
@@ -134,6 +195,7 @@ Item {
         marginY: Tokens.spacing.small * (root.menuOnTop ? -1 : 1)
         options: root.options
         activeValue: root.value
+        focusOwner: root
         onSelected: value => root.selected(value)
     }
 

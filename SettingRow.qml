@@ -1,43 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// One connected settings row: label and description on the left, control on the
-// right. Rows stack with a one-pixel gap and share rounded corners at the ends.
+// One connected settings row from Caelestia Nexus: label and description on the
+// left, control on the right. Rows stack with a one-pixel gap and share rounded
+// corners at the ends through CsConnectedRect.
 
 import QtQuick
 import QtQuick.Layouts
 import Caelestia.Config
 
-Rectangle {
+CsConnectedRect {
     id: root
 
     default property alias control: slot.data
     property string label: ""
     property string description: ""
-    property bool first: false
-    property bool last: false
     property bool interactive: false
+    signal clicked()
 
     Layout.fillWidth: true
     implicitHeight: Math.max(text.implicitHeight, slot.implicitHeight) + Tokens.padding.medium * 2
-    color: Colours.layer(Colours.colours.surfaceContainerLow, 1)
-    topLeftRadius: stateLayer.pressed ? Tokens.rounding.large : (root.first ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall)
-    topRightRadius: root.topLeftRadius
-    bottomLeftRadius: stateLayer.pressed ? Tokens.rounding.large : (root.last ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall)
-    bottomRightRadius: root.bottomLeftRadius
-
-    Behavior on topLeftRadius {
-        NumberAnimation {
-            duration: Tokens.anim.durations.expressiveFastEffects
-            easing: Tokens.anim.standard
-        }
-    }
-
-    Behavior on bottomLeftRadius {
-        NumberAnimation {
-            duration: Tokens.anim.durations.expressiveFastEffects
-            easing: Tokens.anim.standard
-        }
-    }
 
     CsStateLayer {
         id: stateLayer
@@ -52,12 +33,10 @@ Rectangle {
         onClicked: root.clicked()
     }
 
-    signal clicked()
-
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: Tokens.padding.large
-        anchors.rightMargin: Tokens.padding.large
+        anchors.leftMargin: Tokens.padding.largeIncreased
+        anchors.rightMargin: Tokens.padding.largeIncreased
         anchors.topMargin: Tokens.padding.medium
         anchors.bottomMargin: Tokens.padding.medium
         spacing: Tokens.spacing.medium
@@ -71,8 +50,9 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 text: root.label
+                textFormat: Text.PlainText
                 color: Colours.colours.onSurface
-                font: Tokens.font.body.medium
+                font: Tokens.font.body.small
                 elide: Text.ElideRight
             }
 
@@ -80,6 +60,7 @@ Rectangle {
                 Layout.fillWidth: true
                 visible: root.description !== ""
                 text: root.description
+                textFormat: Text.PlainText
                 color: Colours.colours.outline
                 font: Tokens.font.label.small
                 elide: Text.ElideRight

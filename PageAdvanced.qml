@@ -3,6 +3,8 @@
 // Advanced page: dynamic keystroke (DKS) and special bindings — SOCD,
 // Rapid Snap, tap-hold and toggle — written straight to the device.
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import Caelestia.Config
@@ -66,7 +68,6 @@ PageScroll {
     ]
 
     readonly property var specialTypeOptions: {
-        I18n.language;
         return [
             { value: "0", text: I18n.t("adv.specialNone") },
             { value: "11", text: "SOCD" },
@@ -84,7 +85,6 @@ PageScroll {
     ]
 
     readonly property var specialHoldOptions: {
-        I18n.language;
         const values = [];
         for (let ms = 50; ms <= 1000; ms += 10)
             values.push(ms);
@@ -486,13 +486,15 @@ PageScroll {
                 model: 4
 
                 RowLayout {
+                    id: stageRow
+
                     required property int index
 
                     Layout.fillWidth: true
 
                     Text {
                         Layout.preferredWidth: Tokens.font.body.medium.pointSize * 9
-                        text: root.stageLabels[index]
+                        text: root.stageLabels[stageRow.index]
                         color: Colours.colours.onSurface
                         font: Tokens.font.body.small
                         elide: Text.ElideRight
@@ -501,33 +503,33 @@ PageScroll {
                     CsComboBox {
                         Layout.fillWidth: true
                         options: root.stageOptions
-                        value: root.stages[index][0]
+                        value: root.stages[stageRow.index][0]
                         enabled: root.live && root.first !== null
-                        onSelected: value => root.setStage(index, 0, value)
+                        onSelected: value => root.setStage(stageRow.index, 0, value)
                     }
 
                     CsComboBox {
                         Layout.fillWidth: true
                         options: root.stageOptions
-                        value: root.stages[index][1]
+                        value: root.stages[stageRow.index][1]
                         enabled: root.live && root.first !== null
-                        onSelected: value => root.setStage(index, 1, value)
+                        onSelected: value => root.setStage(stageRow.index, 1, value)
                     }
 
                     CsComboBox {
                         Layout.fillWidth: true
                         options: root.stageOptions
-                        value: root.stages[index][2]
+                        value: root.stages[stageRow.index][2]
                         enabled: root.live && root.first !== null
-                        onSelected: value => root.setStage(index, 2, value)
+                        onSelected: value => root.setStage(stageRow.index, 2, value)
                     }
 
                     CsComboBox {
                         Layout.fillWidth: true
                         options: root.stageOptions
-                        value: root.stages[index][3]
+                        value: root.stages[stageRow.index][3]
                         enabled: root.live && root.first !== null
-                        onSelected: value => root.setStage(index, 3, value)
+                        onSelected: value => root.setStage(stageRow.index, 3, value)
                     }
                 }
             }
@@ -762,6 +764,8 @@ PageScroll {
                 model: root.activeSpecials
 
                 RowLayout {
+                    id: activeRow
+
                     required property var modelData
 
                     Layout.fillWidth: true
@@ -769,7 +773,7 @@ PageScroll {
 
                     Text {
                         Layout.fillWidth: true
-                        text: `${modelData.label} — ${root.describeSpecial(modelData.binding)}`
+                        text: `${activeRow.modelData.label} — ${root.describeSpecial(activeRow.modelData.binding)}`
                         color: Colours.colours.onSurface
                         font: Tokens.font.body.small
                         elide: Text.ElideRight
@@ -778,7 +782,7 @@ PageScroll {
                     CsButton {
                         text: I18n.t("adv.activeClear")
                         flat: true
-                        onClicked: root.clearSpecialAt(modelData.slot)
+                        onClicked: root.clearSpecialAt(activeRow.modelData.slot)
                     }
                 }
             }

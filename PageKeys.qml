@@ -3,6 +3,8 @@
 // Keys page: the deck selection, the physical slot and the current assignment.
 // Edits keyboard, media, mouse, function and macro bindings through keys.set.
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import Caelestia.Config
@@ -64,7 +66,6 @@ PageScroll {
     }
 
     readonly property var hidOptions: {
-        I18n.language;
         return Assign.hidOptions(I18n.language);
     }
     readonly property var consumerOptions: Assign.consumerOptions(I18n.language)
@@ -546,7 +547,9 @@ PageScroll {
     }
 
     component ModChip: Rectangle {
-        id: chip
+        id: modChip
+
+        required property var modelData
 
         property string label: ""
         property bool active: false
@@ -555,9 +558,36 @@ PageScroll {
         implicitWidth: chipText.implicitWidth + Tokens.padding.large * 2
         implicitHeight: Tokens.font.body.medium.pointSize + Tokens.padding.small * 2
         radius: stateLayer.pressed ? Tokens.rounding.large : Tokens.rounding.full
-        color: chip.active ? Colours.colours.secondaryContainer : Colours.layer(Colours.colours.surfaceContainerHigh, 1)
-        border.width: chip.active ? 0 : 1
+        color: modChip.active ? Colours.colours.secondaryContainer : Colours.layer(Colours.colours.surfaceContainerHigh, 1)
+        border.width: modChip.active ? 0 : 1
         border.color: Colours.colours.outlineVariant
+        activeFocusOnTab: modChip.enabled
+
+        Accessible.role: Accessible.CheckBox
+        Accessible.name: modChip.label
+        Accessible.checkable: true
+        Accessible.checked: modChip.active
+        Accessible.focusable: true
+        Accessible.onPressAction: modChip.clicked()
+        onEnabledChanged: if (!modChip.enabled) modChip.focus = false
+
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                modChip.clicked();
+                event.accepted = true;
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: -Tokens.padding.extraSmall / 2
+            visible: modChip.activeFocus
+            radius: modChip.radius + Tokens.padding.extraSmall / 2
+            color: "transparent"
+            border.width: Design.strokeThick
+            border.color: Colours.colours.primary
+            z: 2
+        }
 
         Behavior on radius {
             NumberAnimation {
@@ -570,8 +600,8 @@ PageScroll {
             id: chipText
 
             anchors.centerIn: parent
-            text: chip.label
-            color: chip.active ? Colours.colours.onSecondaryContainer : Colours.colours.onSurfaceVariant
+            text: modChip.label
+            color: modChip.active ? Colours.colours.onSecondaryContainer : Colours.colours.onSurfaceVariant
             font: Tokens.font.label.medium
         }
 
@@ -579,9 +609,10 @@ PageScroll {
             id: stateLayer
 
             anchors.fill: parent
-            radius: chip.radius
+            radius: modChip.radius
             shapeMorph: true
-            onClicked: chip.clicked()
+            onPressed: modChip.forceActiveFocus()
+            onClicked: modChip.clicked()
         }
     }
 }

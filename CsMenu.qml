@@ -10,6 +10,7 @@ import QtQuick.Layouts
 import QtQuick.Effects
 import Quickshell
 import Caelestia.Config
+import "js/design.js" as Design
 
 MouseArea {
     id: root
@@ -32,8 +33,12 @@ MouseArea {
     property var options: []
     property var activeValue
     property bool expanded
+    property int highlightIndex: 0
+    property Item focusOwner: null
 
     signal selected(var value)
+
+    readonly property var shadow: Design.elevation(2)
 
     anchors.fill: parent
 
@@ -47,8 +52,52 @@ MouseArea {
     }
 
     onExpandedChanged: {
-        if (expanded)
+        if (expanded) {
             root.attachToOverlay();
+            let index = 0;
+            for (let i = 0; i < root.options.length; ++i) {
+                if (root.options[i].value === root.activeValue) {
+                    index = i;
+                    break;
+                }
+            }
+            root.highlightIndex = index;
+            Qt.callLater(() => root.forceActiveFocus());
+        } else if (root.focusOwner && root.focusOwner.visible) {
+            root.focusOwner.forceActiveFocus();
+        }
+    }
+
+    function chooseIndex(index): void {
+        if (index < 0 || index >= root.options.length)
+            return;
+        root.highlightIndex = index;
+        root.selected(root.options[index].value);
+        root.expanded = false;
+    }
+
+    Keys.onPressed: event => {
+        if (!root.expanded)
+            return;
+        if (event.key === Qt.Key_Down || event.key === Qt.Key_Right) {
+            root.highlightIndex = Math.min(root.options.length - 1, root.highlightIndex + 1);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Left) {
+            root.highlightIndex = Math.max(0, root.highlightIndex - 1);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Home) {
+            root.highlightIndex = 0;
+            event.accepted = true;
+        } else if (event.key === Qt.Key_End) {
+            root.highlightIndex = Math.max(0, root.options.length - 1);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+            root.chooseIndex(root.highlightIndex);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Escape || event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+            root.expanded = false;
+            event.accepted = true;
+        }
     }
 
     // The page scrolls by moving the Flickable's content item, which does not
@@ -115,10 +164,10 @@ MouseArea {
         RectangularShadow {
             anchors.fill: menu
             radius: menu.radius
-            blur: 6.6
-            spread: -0.8
-            offset: Qt.vector2d(0, 1.5)
-            color: Qt.alpha(Colours.colours.shadow, 0.7)
+            blur: root.shadow.blur
+            spread: root.shadow.spread
+            offset: Qt.vector2d(0, root.shadow.offsetY)
+            color: Qt.alpha(Colours.colours.shadow, Design.elevationShadowOpacity)
         }
 
         transform: Scale {
@@ -157,6 +206,7 @@ MouseArea {
                     required property int index
                     required property var modelData
                     readonly property bool active: modelData.value === root.activeValue
+                    readonly property bool highlighted: item.index === root.highlightIndex
 
                     Layout.fillWidth: true
                     implicitWidth: row.implicitWidth + Tokens.padding.medium * 2
@@ -168,7 +218,7 @@ MouseArea {
                     bottomLeftRadius: index === repeater.count - 1 ? Tokens.rounding.medium : radius
                     bottomRightRadius: index === repeater.count - 1 ? Tokens.rounding.medium : radius
 
-                    color: Qt.alpha(Colours.colours.tertiaryContainer, active ? 1 : 0)
+                    color: Qt.alpha(Colours.colours.tertiaryContainer, item.active || item.highlighted ? 1 : 0)
 
                     Behavior on radius {
                         NumberAnimation {
@@ -184,12 +234,10 @@ MouseArea {
                         topRightRadius: item.topRightRadius
                         bottomLeftRadius: item.bottomLeftRadius
                         bottomRightRadius: item.bottomRightRadius
-                        color: item.active ? Colours.colours.onTertiaryContainer : Colours.colours.onSurface
+                        color: item.active || item.highlighted ? Colours.colours.onTertiaryContainer : Colours.colours.onSurface
                         enabled: root.expanded
-                        onClicked: {
-                            root.selected(item.modelData.value);
-                            root.expanded = false;
-                        }
+                        onEntered: root.highlightIndex = item.index
+                        onClicked: root.chooseIndex(item.index)
                     }
 
                     RowLayout {
@@ -203,14 +251,14 @@ MouseArea {
                             Layout.alignment: Qt.AlignVCenter
                             visible: !!item.modelData.icon
                             text: item.modelData.icon ?? ""
-                            color: item.active ? Colours.colours.onTertiaryContainer : Colours.colours.onSurfaceVariant
+                            color: item.active || item.highlighted ? Colours.colours.onTertiaryContainer : Colours.colours.onSurfaceVariant
                         }
 
                         Text {
                             Layout.alignment: Qt.AlignVCenter
                             Layout.fillWidth: true
                             text: item.modelData.text ?? ""
-                            color: item.active ? Colours.colours.onTertiaryContainer : Colours.colours.onSurface
+                            color: item.active || item.highlighted ? Colours.colours.onTertiaryContainer : Colours.colours.onSurface
                             font: Tokens.font.body.medium
                             elide: Text.ElideRight
                         }

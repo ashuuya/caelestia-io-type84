@@ -7,6 +7,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "js/design.js" as Design
 
 Singleton {
     id: root
@@ -125,7 +126,7 @@ Singleton {
     }
 
     Timer {
-        interval: 1500
+        interval: Design.reconnectInterval
         running: !root.connected
         repeat: true
         onTriggered: socket.connected = true

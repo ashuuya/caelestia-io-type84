@@ -5,15 +5,17 @@
 
 import QtQuick
 import Caelestia.Config
+import "js/design.js" as Design
 
 Rectangle {
     id: root
 
-    readonly property var palette: Colours
+    readonly property var theme: Colours
 
     property alias text: input.text
     property string placeholder: ""
     property real maxWidth: Tokens.font.body.medium.pointSize * 20
+    property bool error: false
 
     signal accepted()
 
@@ -24,9 +26,19 @@ Rectangle {
     radius: Tokens.rounding.full
     // Same material as Caelestia's settings search: the lowest container on a
     // fixed 1 dp outlineVariant border, so focus changes colour only.
-    color: root.palette.ready ? root.palette.colours.surfaceContainerLowest : "transparent"
-    border.width: 1
-    border.color: !root.palette.ready ? "transparent" : input.activeFocus ? root.palette.colours.primary : root.palette.colours.outlineVariant
+    color: root.theme.ready ? root.theme.colours.surfaceContainerLowest : "transparent"
+    border.width: input.activeFocus ? Design.strokeThick : Design.strokeThin
+    border.color: !root.theme.ready ? "transparent"
+        : root.error ? root.theme.colours.error
+        : input.activeFocus ? root.theme.colours.primary
+        : root.theme.colours.outlineVariant
+
+    Behavior on border.width {
+        NumberAnimation {
+            duration: Tokens.anim.durations.normal
+            easing: Tokens.anim.standard
+        }
+    }
 
     Behavior on border.color {
         ColorAnimation {
@@ -46,7 +58,7 @@ Rectangle {
         anchors.leftMargin: Tokens.padding.large
         anchors.verticalCenter: parent.verticalCenter
         text: "search"
-        color: root.palette.colours.onSurfaceVariant
+        color: root.theme.colours.onSurfaceVariant
     }
 
     CsButton {
@@ -77,18 +89,30 @@ Rectangle {
         anchors.leftMargin: Tokens.padding.large + leading.implicitWidth + Tokens.spacing.medium
         anchors.rightMargin: Tokens.padding.large + (clearButton.visible ? clearButton.width + Tokens.spacing.small : 0)
         verticalAlignment: TextInput.AlignVCenter
-        color: root.palette.colours.onSurface
-        selectionColor: root.palette.colours.primary
-        selectedTextColor: root.palette.colours.onPrimary
+        color: root.theme.colours.onSurface
+        selectionColor: root.theme.colours.primary
+        selectedTextColor: root.theme.colours.onPrimary
         font: Tokens.font.body.large
         clip: true
+        activeFocusOnTab: true
+        Accessible.name: root.placeholder
         onAccepted: root.accepted()
+        onTextEdited: root.error = false
+        Keys.onEscapePressed: event => {
+            if (input.text !== "") {
+                input.text = "";
+                event.accepted = true;
+            } else {
+                input.focus = false;
+                event.accepted = true;
+            }
+        }
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
             visible: input.text === ""
             text: root.placeholder
-            color: root.palette.colours.onSurfaceVariant
+            color: root.theme.colours.onSurfaceVariant
             font: input.font
         }
     }

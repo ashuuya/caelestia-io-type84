@@ -9,6 +9,7 @@ import Quickshell
 import Caelestia.Blobs
 import Caelestia.Config
 import "i18n"
+import "js/design.js" as Design
 
 FloatingWindow {
     id: win
@@ -24,7 +25,6 @@ FloatingWindow {
     readonly property color blobColour: Colours.layer(Colours.colours.surfaceContainerLow, 1)
 
     readonly property var navItems: {
-        I18n.language;
         return [
             { id: "switches", icon: "speed", label: I18n.t("nav.switches"), description: I18n.t("nav.switches.desc") },
             { id: "advanced", icon: "tune", label: I18n.t("nav.advanced"), description: I18n.t("nav.advanced.desc") },
@@ -144,11 +144,24 @@ FloatingWindow {
         id: closeButton
 
         anchors.centerIn: closeBlob
-        // Same metrics as Caelestia's window close: an icon button with
-        // half-extraSmall padding inside the blob, not a regular CsButton.
+        // Caelestia Nexus window button: IconButton geometry (label height +
+        // extraSmall padding) with the icon-button medium glyph.
         implicitWidth: closeIcon.implicitHeight + Tokens.padding.extraSmall
         implicitHeight: implicitWidth
-        scale: closeLayer.pressed ? 0.8 : 1
+        scale: closeLayer.pressed ? Design.closePressScale : 1
+        activeFocusOnTab: true
+
+        Accessible.role: Accessible.Button
+        Accessible.name: I18n.t("common.close")
+        Accessible.focusable: true
+        Accessible.onPressAction: win.hideWindow()
+
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                win.hideWindow();
+                event.accepted = true;
+            }
+        }
 
         Behavior on scale {
             NumberAnimation {
@@ -157,12 +170,24 @@ FloatingWindow {
             }
         }
 
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: -Tokens.padding.extraSmall / 2
+            visible: closeButton.activeFocus
+            radius: Tokens.rounding.full
+            color: "transparent"
+            border.width: Design.strokeThick
+            border.color: Colours.colours.primary
+            z: 2
+        }
+
         CsStateLayer {
             id: closeLayer
 
             anchors.fill: parent
             color: closeLayer.containsMouse ? Colours.colours.error : Colours.colours.onSurfaceVariant
             stateOpacity: 0
+            onPressed: closeButton.forceActiveFocus()
             onClicked: win.hideWindow()
         }
 
@@ -172,6 +197,7 @@ FloatingWindow {
             anchors.centerIn: parent
             text: "close"
             fill: 0
+            fontStyle: Tokens.font.icon.medium
             color: closeLayer.containsMouse ? Colours.colours.error : Colours.colours.onSurfaceVariant
         }
     }
@@ -252,9 +278,11 @@ FloatingWindow {
             Layout.alignment: Qt.AlignHCenter
             selectedSlots: AppSettings.selection
             calibrationStatus: DaemonClient.calibration.active ? (DaemonClient.calibration.statuses || ({})) : ({})
+            // qmllint disable missing-property
             subLabels: pageLoader.item && pageLoader.item.deckSubLabels ? pageLoader.item.deckSubLabels : ({})
             subTones: pageLoader.item && pageLoader.item.deckSubTones ? pageLoader.item.deckSubTones : ({})
             keyColors: pageLoader.item && pageLoader.item.deckColors ? pageLoader.item.deckColors : ({})
+            // qmllint enable missing-property
             onActivationRequested: (slot, additive) => win.selectSlot(slot, additive)
             onPresetRequested: slots => AppSettings.selection = slots.slice()
         }
@@ -263,7 +291,7 @@ FloatingWindow {
             target: ProfileStore
 
             function onApplied(index) {
-                if (AppSettings.page !== "settings")
+                if (index !== -2)
                     AppSettings.reloadToken++;
             }
         }
@@ -276,7 +304,8 @@ FloatingWindow {
             clip: true
 
             sourceComponent: {
-                AppSettings.reloadToken;
+                if (AppSettings.reloadToken < 0)
+                    return switchesPage;
                 return AppSettings.page === "advanced" ? advancedPage : AppSettings.page === "keys" ? keysPage : AppSettings.page === "macros" ? macrosPage : AppSettings.page === "lighting" ? lightingPage : AppSettings.page === "settings" ? settingsPage : switchesPage;
             }
         }

@@ -6,7 +6,9 @@
 #include "Daemon.h"
 
 #include "HidDiscovery.h"
+#include "ProfileFormat.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -33,16 +35,6 @@ const QVector<int> MusicSlots {
     80, 81, 82, 83, 84, 85, 87, 88, 89, 91,
 };
 
-// The 16 bins of the prototype analyzer: 256-sample frames at 16 kHz, i.e.
-// 62.5 Hz spacing. Their gains compensate the pink-spectrum slope.
-const QVector<double> MusicBands {
-    62.5, 125, 187.5, 250, 375, 500, 687.5, 937.5,
-    1250, 1687.5, 2250, 3000, 4000, 5250, 6500, 7500,
-};
-const double MusicBandGains[] = {
-    0.85, 0.95, 1.05, 1.15, 1.30, 1.45, 1.65, 1.85,
-    2.10, 2.35, 2.65, 2.95, 3.30, 3.65, 4.00, 4.30,
-};
 
 void applyMusicConfig(MusicConfig *config, const QJsonObject &params)
 {
@@ -56,15 +48,20 @@ void applyMusicConfig(MusicConfig *config, const QJsonObject &params)
         if (modes.contains(mode))
             config->mode = mode;
     }
-    if (params.contains(QStringLiteral("bgMode"))) {
-        const int bg = integer("bgMode");
+    // Old profiles and ~/.config/io-type84/music.json use snake_case.
+    const QJsonObject normalized {
+        {QStringLiteral("bgMode"), params.contains(QStringLiteral("bgMode")) ? params.value(QStringLiteral("bgMode")) : params.value(QStringLiteral("bg_mode"))},
+        {QStringLiteral("bgBrightness"), params.contains(QStringLiteral("bgBrightness")) ? params.value(QStringLiteral("bgBrightness")) : params.value(QStringLiteral("bg_brightness"))},
+    };
+    if (!normalized.value(QStringLiteral("bgMode")).isUndefined()) {
+        const int bg = normalized.value(QStringLiteral("bgMode")).toVariant().toInt();
         if (backgrounds.contains(bg))
             config->bgMode = bg;
     }
     if (params.contains(QStringLiteral("sensitivity")))
         config->sensitivity = std::clamp(integer("sensitivity"), 1, 100);
-    if (params.contains(QStringLiteral("bgBrightness")))
-        config->bgBrightness = std::clamp(integer("bgBrightness"), 0, 100);
+    if (!normalized.value(QStringLiteral("bgBrightness")).isUndefined())
+        config->bgBrightness = std::clamp(normalized.value(QStringLiteral("bgBrightness")).toVariant().toInt(), 0, 100);
     if (params.contains(QStringLiteral("autostart")))
         config->autostart = params.value(QStringLiteral("autostart")).toBool();
     if (params.contains(QStringLiteral("app")))
@@ -221,6 +218,7 @@ Daemon::Daemon(QString runtimeDir, QObject *parent)
             m_timer.stop();
             std::fill(m_musicBands.begin(), m_musicBands.end(), 0.0);
             m_musicLevel = 0;
+            m_musicPreview = {};
         } else if (wasSleeping) {
             m_musicWakeGate.start();
             m_musicWakePending = true;
@@ -248,6 +246,7 @@ Daemon::Daemon(QString runtimeDir, QObject *parent)
     }
     m_musicRenderer.setCoords(coords);
     m_musicRenderer.reset();
+    m_musicBands = QVector<double>(MusicBandCount, 0.0);
     loadMusicConfig();
 }
 
@@ -430,6 +429,7 @@ QJsonObject Daemon::musicJson() const
         {QStringLiteral("frames"), m_musicFrames},
         {QStringLiteral("error"), m_musicError},
         {QStringLiteral("bands"), bands},
+        {QStringLiteral("preview"), m_musicPreview},
         {QStringLiteral("mode"), m_musicConfig.mode},
         {QStringLiteral("bgMode"), m_musicConfig.bgMode},
         {QStringLiteral("sensitivity"), m_musicConfig.sensitivity},
@@ -447,11 +447,20 @@ QString Daemon::musicConfigPath() const
 void Daemon::loadMusicConfig()
 {
     QFile file(musicConfigPath());
-    if (!file.open(QIODevice::ReadOnly))
-        return;
+    const bool current = file.open(QIODevice::ReadOnly);
+    if (!current) {
+        // First run of the port: seed from the Python app's config, read-only.
+        file.setFileName(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+                         + QStringLiteral("/io-type84/music.json"));
+        if (!file.open(QIODevice::ReadOnly))
+            return;
+    }
     const QJsonObject data = QJsonDocument::fromJson(file.readAll()).object();
-    if (!data.isEmpty())
+    if (!data.isEmpty()) {
         applyMusicConfig(&m_musicConfig, data);
+        if (!current)
+            saveMusicConfig();
+    }
 }
 
 void Daemon::saveMusicConfig() const
@@ -606,11 +615,12 @@ void Daemon::startMusic(int nodeId, const QString &app, const QString &media, QS
     }
     stopMusic(false);
 
-    m_musicBands = QVector<double>(MusicBands.size(), 0.0);
+    m_musicBands = QVector<double>(MusicBandCount, 0.0);
     m_musicQuietTicks = 0;
     m_musicLevel = 0;
     m_musicFrames = 0;
     m_musicError.clear();
+    m_musicPreview = {};
     m_musicWakePending = false;
     m_musicMedia = media;
     m_musicRenderer.reset();
@@ -743,8 +753,9 @@ void Daemon::stopMusic(bool sendClear, const QString &reason)
     const bool wasEnabled = m_musicEnabled;
     m_musicEnabled = false;
     m_musicNodeId = 0;
-    m_musicBands = QVector<double>(MusicBands.size(), 0.0);
+    m_musicBands = QVector<double>(MusicBandCount, 0.0);
     m_musicLevel = 0;
+    m_musicPreview = {};
     m_musicQuietTicks = 0;
     m_musicApp.clear();
     m_musicMedia.clear();
@@ -780,6 +791,7 @@ void Daemon::sendMusicTick()
             capture.pcm.clear();
         m_musicLevel = 0;
         std::fill(m_musicBands.begin(), m_musicBands.end(), 0.0);
+        m_musicPreview = {};
         return;
     }
     if (m_musicWakePending) {
@@ -791,72 +803,24 @@ void Daemon::sendMusicTick()
         m_musicWakePending = false;
     }
     constexpr int Bytes = 2048; // 512 stereo frames = 32 ms at 16 kHz
-    QVector<int> mixed(Bytes / 2, 0);
-    bool any = false;
-    for (MusicCapture &capture : m_musicCaptures) {
-        if (capture.pcm.size() < Bytes)
-            continue;
-        const QByteArray chunk = capture.pcm.right(Bytes);
-        capture.pcm.clear();
-        const auto *samples = reinterpret_cast<const qint16 *>(chunk.constData());
-        for (int i = 0; i < Bytes / 2; ++i)
-            mixed[i] += samples[i];
-        any = true;
-    }
-    if (!any)
+    QVector<QByteArray> streams;
+    streams.reserve(m_musicCaptures.size());
+    for (const MusicCapture &capture : m_musicCaptures)
+        streams.append(capture.pcm);
+    const QByteArray window = mixMusicTick(&streams, Bytes);
+    for (int i = 0; i < m_musicCaptures.size(); ++i)
+        m_musicCaptures[i].pcm = streams.at(i);
+    if (window.isEmpty()) {
+        if (++m_musicQuietTicks >= 50)
+            stopMusic(true, QStringLiteral("silence"));
         return;
-
-    QByteArray window(Bytes, 0);
-    auto *samples = reinterpret_cast<qint16 *>(window.data());
-    for (int i = 0; i < Bytes / 2; ++i)
-        samples[i] = static_cast<qint16>(std::clamp(mixed.at(i), -32768, 32767));
-
-    constexpr int Frames = 512;
-    QVector<double> mono(Frames);
-    double energy = 0;
-    for (int i = 0; i < Frames; ++i) {
-        const double left = samples[i * 2];
-        const double right = samples[i * 2 + 1];
-        mono[i] = (left + right) / 2.0;
-        energy += mono[i] * mono[i];
     }
-    const double rawRms = std::sqrt(energy / Frames);
-    const double sensMul = 0.32 + (std::clamp(m_musicConfig.sensitivity, 1, 100) / 100.0) * 2.45;
 
-    double amp = 0;
-    if (rawRms >= 38.0) {
-        amp = std::min(1.0, std::pow((rawRms / 9500.0) * sensMul, 0.72));
+    const MusicAnalysis analysis = analyzeMusicFrame(window, m_musicConfig.sensitivity);
+    m_musicBands = analysis.bands;
+    m_musicLevel = analysis.level;
 
-        // 16 Goertzel bins over the last 256 samples at 16 kHz, Hann window,
-        // same frequencies and pink-slope gains as the prototype.
-        constexpr int Window = 256;
-        QVector<double> windowed(Window);
-        const int start = Frames - Window;
-        for (int i = 0; i < Window; ++i) {
-            const double hann = 0.5 - 0.5 * std::cos(2.0 * M_PI * i / (Window - 1));
-            windowed[i] = (mono.at(start + i) / 32768.0) * hann;
-        }
-        constexpr double invLength = 2.0 / Window;
-        for (int i = 0; i < MusicBands.size(); ++i) {
-            const double freq = MusicBands.at(i);
-            const double coeff = 2.0 * std::cos(2.0 * M_PI * freq / 16000.0);
-            double s1 = 0;
-            double s2 = 0;
-            for (double value : windowed) {
-                const double s0 = value + coeff * s1 - s2;
-                s2 = s1;
-                s1 = s0;
-            }
-            const double power = std::max(0.0, s1 * s1 + s2 * s2 - coeff * s1 * s2);
-            const double magnitude = std::sqrt(power) * invLength * MusicBandGains[i] * (4.2 * sensMul);
-            m_musicBands[i] = std::min(1.0, std::pow(magnitude, 0.68));
-        }
-    } else {
-        std::fill(m_musicBands.begin(), m_musicBands.end(), 0.0);
-    }
-    m_musicLevel = amp;
-
-    if (rawRms < 38.0)
+    if (analysis.rawRms < 38.0)
         ++m_musicQuietTicks;
     else
         m_musicQuietTicks = 0;
@@ -865,19 +829,21 @@ void Daemon::sendMusicTick()
         return;
     }
 
-    const QVector<LedColor> colors = m_musicRenderer.render(amp, m_musicBands, m_musicConfig);
+    const QVector<LedColor> colors = m_musicRenderer.render(analysis.level, m_musicBands, m_musicConfig);
     QByteArray frame;
     if (m_transport.isDongle()) {
         frame.resize(MusicSlots.size() * 2);
     } else {
         frame.resize(MusicSlots.size() * 4);
     }
+    QJsonObject preview;
     for (int i = 0; i < MusicSlots.size(); ++i) {
         const LedColor color = colors.value(i, {0, 0, 0});
         const int r = color.r;
         const int g = color.g;
         const int b = color.b;
         const int slot = MusicSlots.at(i);
+        preview.insert(QString::number(slot), QJsonArray {r, g, b});
         if (m_transport.isDongle()) {
             const quint16 rgb565 = static_cast<quint16>(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | ((b & 0xF8) >> 3));
             frame[i * 2] = static_cast<char>((rgb565 >> 8) & 0xFF);
@@ -889,6 +855,7 @@ void Daemon::sendMusicTick()
             frame[i * 4 + 3] = static_cast<char>(b);
         }
     }
+    m_musicPreview = preview;
 
     QString error;
     if (!m_transport.sendMusicFrame(frame, &error))
@@ -1857,6 +1824,271 @@ QJsonObject Daemon::handle(const QString &method, const QJsonObject &params, QSt
             refresh(&error);
         }
         return status();
+    }
+
+
+    if (method == QStringLiteral("profile.list") || method == QStringLiteral("profile.save")
+        || method == QStringLiteral("profile.load") || method == QStringLiteral("backup.export")
+        || method == QStringLiteral("backup.restore")) {
+        auto invoke = [this](const QString &name, const QJsonObject &args, QString *err) -> QJsonObject {
+            QString ec;
+            QString em;
+            const QJsonObject result = handle(name, args, &ec, &em);
+            if (!result.isEmpty())
+                return result;
+            if (err)
+                *err = em.isEmpty() ? ec : em;
+            return {};
+        };
+        QJsonObject store;
+        QString storeError;
+        if (!profiles::loadStore(&store, &storeError)) {
+            if (errorCode)
+                *errorCode = QStringLiteral("profile_io");
+            if (errorMessage)
+                *errorMessage = storeError;
+            return {};
+        }
+        const QJsonObject macroNames = store.value(QStringLiteral("macroNames")).toObject();
+        auto capture = [&](QJsonObject *snap, QString *err) -> bool {
+            const QJsonObject status = invoke(QStringLiteral("device.refresh"), {}, err);
+            if (status.isEmpty())
+                return false;
+            if (!status.value(QStringLiteral("game")).isObject()) {
+                if (err)
+                    *err = QStringLiteral("game mode unavailable");
+                return false;
+            }
+            const QJsonObject led = invoke(QStringLiteral("led.get"), {}, err);
+            if (led.isEmpty())
+                return false;
+            const QJsonObject custom = invoke(QStringLiteral("led.custom.get"), {}, err);
+            if (custom.isEmpty())
+                return false;
+            const QJsonObject base = invoke(QStringLiteral("keys.get"), {{QStringLiteral("fn"), false}}, err);
+            if (base.isEmpty())
+                return false;
+            const QJsonObject fn = invoke(QStringLiteral("keys.get"), {{QStringLiteral("fn"), true}}, err);
+            if (fn.isEmpty())
+                return false;
+            const QJsonObject rt = invoke(QStringLiteral("rt.get"), {}, err);
+            if (rt.isEmpty())
+                return false;
+            const QJsonObject dks = invoke(QStringLiteral("dks.get"), {}, err);
+            if (dks.isEmpty())
+                return false;
+            const QJsonObject macros = invoke(QStringLiteral("macro.get"), {}, err);
+            if (macros.isEmpty())
+                return false;
+            QJsonArray macroList;
+            for (const QJsonValue &value : macros.value(QStringLiteral("macros")).toArray()) {
+                const QJsonObject item = value.toObject();
+                const int id = item.value(QStringLiteral("id")).toInt();
+                QString name = macroNames.value(QString::number(id)).toString();
+                if (name.isEmpty())
+                    name = item.value(QStringLiteral("name")).toString();
+                macroList.append(QJsonObject {
+                    {QStringLiteral("id"), id},
+                    {QStringLiteral("name"), name},
+                    {QStringLiteral("steps"), item.value(QStringLiteral("steps")).toArray()},
+                });
+            }
+            const QJsonObject device = status.value(QStringLiteral("device")).toObject();
+            *snap = QJsonObject {
+                {QStringLiteral("schema"), profiles::newSchema()},
+                {QStringLiteral("savedAt"), QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss"))},
+                {QStringLiteral("fwVersion"), device.value(QStringLiteral("firmware")).toString()},
+                {QStringLiteral("rtPrecision"), rt.value(QStringLiteral("rtPrecision")).toInt()},
+                {QStringLiteral("game"), status.value(QStringLiteral("game")).toObject()},
+                {QStringLiteral("led"), led},
+                {QStringLiteral("customLed"), custom.value(QStringLiteral("colors")).toArray()},
+                {QStringLiteral("keysBase"), base.value(QStringLiteral("bindings")).toArray()},
+                {QStringLiteral("keysFn"), fn.value(QStringLiteral("bindings")).toArray()},
+                {QStringLiteral("rt"), rt.value(QStringLiteral("entries")).toArray()},
+                {QStringLiteral("dks"), dks.value(QStringLiteral("entries")).toArray()},
+                {QStringLiteral("macros"), macroList},
+            };
+            return true;
+        };
+        auto apply = [&](const QJsonObject &snapshot, QString *err) -> bool {
+            QJsonObject normalized;
+            if (!profiles::normalizeSnapshot(snapshot, macroNames, &normalized, err))
+                return false;
+            const auto step = [&](const char *name, const QJsonObject &args) {
+                return !invoke(QLatin1String(name), args, err).isEmpty();
+            };
+            if (normalized.value(QStringLiteral("game")).isObject()
+                && !step("game.set", normalized.value(QStringLiteral("game")).toObject()))
+                return false;
+            if (normalized.value(QStringLiteral("led")).isObject()
+                && !step("led.set", normalized.value(QStringLiteral("led")).toObject()))
+                return false;
+            if (normalized.value(QStringLiteral("customLed")).isArray()
+                && !step("led.custom.set", {{QStringLiteral("colors"), normalized.value(QStringLiteral("customLed"))}}))
+                return false;
+            if (normalized.value(QStringLiteral("keysBase")).isArray()
+                && !step("keys.set", {{QStringLiteral("fn"), false}, {QStringLiteral("bindings"), normalized.value(QStringLiteral("keysBase"))}}))
+                return false;
+            if (normalized.value(QStringLiteral("keysFn")).isArray()
+                && !step("keys.set", {{QStringLiteral("fn"), true}, {QStringLiteral("bindings"), normalized.value(QStringLiteral("keysFn"))}}))
+                return false;
+            if (normalized.value(QStringLiteral("rt")).isArray()
+                && !step("rt.set", {{QStringLiteral("entries"), normalized.value(QStringLiteral("rt"))}}))
+                return false;
+            if (normalized.value(QStringLiteral("dks")).isArray()
+                && !step("dks.set", {{QStringLiteral("entries"), normalized.value(QStringLiteral("dks"))}}))
+                return false;
+            if (normalized.value(QStringLiteral("macros")).isArray()) {
+                QJsonArray macros;
+                for (const QJsonValue &value : normalized.value(QStringLiteral("macros")).toArray()) {
+                    const QJsonObject item = value.toObject();
+                    macros.append(QJsonObject {
+                        {QStringLiteral("id"), item.value(QStringLiteral("id")).toInt()},
+                        {QStringLiteral("steps"), item.value(QStringLiteral("steps")).toArray()},
+                    });
+                }
+                if (!step("macro.set", {{QStringLiteral("macros"), macros}}))
+                    return false;
+            }
+            return true;
+        };
+
+        if (method == QStringLiteral("profile.list")) {
+            return store;
+        }
+        QString error;
+        if (method == QStringLiteral("profile.save")) {
+            const int slot = params.value(QStringLiteral("slot")).toInt(-1);
+            if (slot < 0 || slot >= 4) {
+                if (errorCode)
+                    *errorCode = QStringLiteral("invalid_params");
+                if (errorMessage)
+                    *errorMessage = QStringLiteral("slot must be 0..3");
+                return {};
+            }
+            QJsonObject snapshot;
+            if (!capture(&snapshot, &error)) {
+                if (errorCode)
+                    *errorCode = QStringLiteral("capture_failed");
+                if (errorMessage)
+                    *errorMessage = error;
+                return {};
+            }
+            QJsonArray profiles = store.value(QStringLiteral("profiles")).toArray();
+            while (profiles.size() < 4)
+                profiles.append(QJsonValue(QJsonValue::Null));
+            profiles[slot] = snapshot;
+            store[QStringLiteral("profiles")] = profiles;
+            store[QStringLiteral("active")] = slot;
+            if (params.contains(QStringLiteral("name"))) {
+                QJsonArray names = store.value(QStringLiteral("names")).toArray();
+                while (names.size() < 4)
+                    names.append(QString());
+                names[slot] = params.value(QStringLiteral("name")).toString();
+                store[QStringLiteral("names")] = names;
+            }
+            if (!profiles::saveStore(store, &error)) {
+                if (errorCode)
+                    *errorCode = QStringLiteral("profile_io");
+                if (errorMessage)
+                    *errorMessage = error;
+                return {};
+            }
+            return store;
+        }
+        if (method == QStringLiteral("profile.load")) {
+            const int slot = params.value(QStringLiteral("slot")).toInt(-1);
+            if (slot < 0 || slot >= 4) {
+                if (errorCode)
+                    *errorCode = QStringLiteral("invalid_params");
+                if (errorMessage)
+                    *errorMessage = QStringLiteral("slot must be 0..3");
+                return {};
+            }
+            const QJsonArray profiles = store.value(QStringLiteral("profiles")).toArray();
+            if (slot >= profiles.size() || profiles.at(slot).isNull()) {
+                if (errorCode)
+                    *errorCode = QStringLiteral("empty_profile");
+                if (errorMessage)
+                    *errorMessage = QStringLiteral("profile slot is empty");
+                return {};
+            }
+            if (!apply(profiles.at(slot).toObject(), &error)) {
+                if (errorCode)
+                    *errorCode = QStringLiteral("apply_failed");
+                if (errorMessage)
+                    *errorMessage = error;
+                return {};
+            }
+            store[QStringLiteral("active")] = slot;
+            profiles::saveStore(store, &error);
+            return store;
+        }
+        if (method == QStringLiteral("backup.export")) {
+            QJsonObject snapshot;
+            if (!capture(&snapshot, &error)) {
+                if (errorCode)
+                    *errorCode = QStringLiteral("capture_failed");
+                if (errorMessage)
+                    *errorMessage = error;
+                return {};
+            }
+            QString target = params.value(QStringLiteral("path")).toString();
+            if (target.isEmpty()) {
+                const QString stamp = snapshot.value(QStringLiteral("savedAt")).toString().replace(QLatin1Char(':'), QLatin1Char('-')).replace(QLatin1Char('T'), QLatin1Char('-'));
+                target = profiles::configDir() + QStringLiteral("/backups/io-type84-backup-%1.json").arg(stamp);
+            } else if (target.startsWith(QStringLiteral("~/"))) {
+                target = QDir::homePath() + target.mid(1);
+            }
+            target = QDir::cleanPath(target);
+            if (!QDir().mkpath(QFileInfo(target).absolutePath())) {
+                if (errorCode)
+                    *errorCode = QStringLiteral("profile_io");
+                if (errorMessage)
+                    *errorMessage = QStringLiteral("cannot create backup directory");
+                return {};
+            }
+            QSaveFile file(target);
+            if (!file.open(QIODevice::WriteOnly)
+                || file.write(QJsonDocument(snapshot).toJson(QJsonDocument::Indented)) < 0
+                || !file.commit()) {
+                if (errorCode)
+                    *errorCode = QStringLiteral("profile_io");
+                if (errorMessage)
+                    *errorMessage = QStringLiteral("cannot write %1").arg(target);
+                return {};
+            }
+            return {{QStringLiteral("ok"), true}, {QStringLiteral("path"), target}};
+        }
+        if (method == QStringLiteral("backup.restore")) {
+            QString target = params.value(QStringLiteral("path")).toString();
+            if (target.startsWith(QStringLiteral("~/")))
+                target = QDir::homePath() + target.mid(1);
+            QFile file(QDir::cleanPath(target));
+            if (!file.open(QIODevice::ReadOnly)) {
+                if (errorCode)
+                    *errorCode = QStringLiteral("profile_io");
+                if (errorMessage)
+                    *errorMessage = QStringLiteral("cannot read %1").arg(target);
+                return {};
+            }
+            const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+            if (!document.isObject()) {
+                if (errorCode)
+                    *errorCode = QStringLiteral("invalid_params");
+                if (errorMessage)
+                    *errorMessage = QStringLiteral("invalid JSON");
+                return {};
+            }
+            if (!apply(document.object(), &error)) {
+                if (errorCode)
+                    *errorCode = QStringLiteral("apply_failed");
+                if (errorMessage)
+                    *errorMessage = error;
+                return {};
+            }
+            return {{QStringLiteral("ok"), true}, {QStringLiteral("path"), QDir::cleanPath(target)}};
+        }
     }
 
     if (errorCode)

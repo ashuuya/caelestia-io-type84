@@ -8,12 +8,13 @@
 import QtQuick
 import Caelestia.Components
 import Caelestia.Config
+import "js/design.js" as Design
 
 Item {
     id: root
 
-    readonly property var palette: Colours
-    readonly property bool ready: root.palette.ready
+    readonly property var theme: Colours
+    readonly property bool ready: root.theme.ready
     readonly property real clamped: Math.max(0, Math.min(1, root.value))
     readonly property real lineWidth: Tokens.padding.extraSmall
     readonly property real gap: Tokens.spacing.extraSmall
@@ -43,7 +44,7 @@ Item {
         value: root.clamped
         visible: root.clamped > 0
         amplitudeMultiplier: root.wavy ? 0.5 : 0
-        color: root.ready ? root.palette.colours.primary : "transparent"
+        color: root.ready ? root.theme.colours.primary : "transparent"
 
         Behavior on value {
             NumberAnimation {
@@ -64,7 +65,7 @@ Item {
             running: root.wavy || wave.amplitudeMultiplier > 0.01
             from: 0
             to: 1
-            duration: 1000
+            duration: Design.progressWaveDuration
             loops: Animation.Infinite
             easing.type: Easing.Linear
         }

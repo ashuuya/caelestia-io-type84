@@ -3,10 +3,13 @@
 // Navigation rail, modelled on the Caelestia settings window: identity on top,
 // one scrolling segment per section, Settings among them.
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import Caelestia.Config
 import "i18n"
+import "js/design.js" as Design
 
 Item {
     id: root
@@ -100,7 +103,7 @@ Item {
 
         Timer {
             running: scroller.doneFakeFlick
-            interval: 10
+            interval: Design.fakeFlickInterval
             onTriggered: scroller.doneFakeFlick = false
         }
 
@@ -135,6 +138,8 @@ Item {
     component NavItem: Rectangle {
         id: item
 
+        required property var modelData
+        required property int index
         property string icon: ""
         property string label: ""
         property string description: ""
@@ -142,6 +147,24 @@ Item {
         property bool first: false
         property bool last: false
         signal clicked()
+
+        activeFocusOnTab: item.enabled
+        Accessible.role: Accessible.Button
+        Accessible.name: item.label
+        Accessible.description: item.description
+        Accessible.focusable: true
+        Accessible.onPressAction: item.clicked()
+
+        onEnabledChanged: if (!item.enabled) item.focus = false
+
+        Keys.onPressed: event => {
+            if (!item.enabled)
+                return;
+            if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                item.clicked();
+                event.accepted = true;
+            }
+        }
 
         readonly property int topRadius: item.current || item.first ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall
         readonly property int bottomRadius: item.current || item.last ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall
@@ -175,7 +198,19 @@ Item {
             topRightRadius: item.topRightRadius
             bottomLeftRadius: item.bottomLeftRadius
             bottomRightRadius: item.bottomRightRadius
+            onPressed: item.forceActiveFocus()
             onClicked: item.clicked()
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: -Design.strokeThick
+            visible: item.activeFocus && item.enabled
+            radius: Tokens.rounding.large
+            color: "transparent"
+            border.width: Design.strokeThick
+            border.color: Colours.colours.primary
+            z: 2
         }
 
         RowLayout {

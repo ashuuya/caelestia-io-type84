@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <QByteArray>
 #include <QPoint>
 #include <QString>
 #include <QVector>
@@ -24,6 +25,21 @@ struct MusicConfig {
     bool autostart = false;
     QString app;
 };
+
+constexpr int MusicBandCount = 16;
+
+struct MusicAnalysis {
+    double level = 0;
+    double rawRms = 0;
+    QVector<double> bands;
+};
+
+// Analyzer shared with the prototype: one 32 ms stereo frame at 16 kHz.
+MusicAnalysis analyzeMusicFrame(const QByteArray &window, int sensitivity);
+
+// Mixes up to windowBytes from the front of every stream, zero-padding a
+// stream that has not produced a full frame yet. Leftovers stay queued.
+QByteArray mixMusicTick(QVector<QByteArray> *streams, int windowBytes = 2048);
 
 class MusicRenderer {
 public:

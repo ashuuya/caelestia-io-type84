@@ -67,6 +67,86 @@ const QPoint Hearts[] = {
 
 } // namespace
 
+namespace {
+
+const double BandFrequencies[MusicBandCount] = {
+    62.5, 125, 187.5, 250, 375, 500, 687.5, 937.5,
+    1250, 1687.5, 2250, 3000, 4000, 5250, 6500, 7500,
+};
+const double BandGains[MusicBandCount] = {
+    0.85, 0.95, 1.05, 1.15, 1.30, 1.45, 1.65, 1.85,
+    2.10, 2.35, 2.65, 2.95, 3.30, 3.65, 4.00, 4.30,
+};
+
+} // namespace
+
+MusicAnalysis analyzeMusicFrame(const QByteArray &window, int sensitivity)
+{
+    MusicAnalysis out;
+    out.bands = QVector<double>(MusicBandCount, 0.0);
+    constexpr int Frames = 512;
+    if (window.size() < Frames * 4)
+        return out;
+    const auto *samples = reinterpret_cast<const qint16 *>(window.constData());
+    QVector<double> mono(Frames);
+    double energy = 0;
+    for (int i = 0; i < Frames; ++i) {
+        mono[i] = (samples[i * 2] + samples[i * 2 + 1]) / 2.0;
+        energy += mono[i] * mono[i];
+    }
+    out.rawRms = std::sqrt(energy / Frames);
+    if (out.rawRms < 38.0)
+        return out;
+    const double sensMul = 0.32 + (std::clamp(sensitivity, 1, 100) / 100.0) * 2.45;
+    out.level = std::min(1.0, std::pow((out.rawRms / 9500.0) * sensMul, 0.72));
+
+    constexpr int Window = 256;
+    QVector<double> windowed(Window);
+    for (int i = 0; i < Window; ++i) {
+        const double hann = 0.5 - 0.5 * std::cos(2.0 * M_PI * i / (Window - 1));
+        windowed[i] = (mono[Frames - Window + i] / 32768.0) * hann;
+    }
+    constexpr double invLength = 2.0 / Window;
+    for (int i = 0; i < MusicBandCount; ++i) {
+        const double coeff = 2.0 * std::cos(2.0 * M_PI * BandFrequencies[i] / 16000.0);
+        double s1 = 0;
+        double s2 = 0;
+        for (double value : windowed) {
+            const double s0 = value + coeff * s1 - s2;
+            s2 = s1;
+            s1 = s0;
+        }
+        const double power = std::max(0.0, s1 * s1 + s2 * s2 - coeff * s1 * s2);
+        const double magnitude = std::sqrt(power) * invLength * BandGains[i] * (4.2 * sensMul);
+        out.bands[i] = std::min(1.0, std::pow(magnitude, 0.68));
+    }
+    return out;
+}
+
+QByteArray mixMusicTick(QVector<QByteArray> *streams, int windowBytes)
+{
+    QVector<int> mixed(windowBytes / 2, 0);
+    bool any = false;
+    for (QByteArray &pcm : *streams) {
+        const int aligned = pcm.size() - (pcm.size() % 4);
+        if (aligned <= 0)
+            continue;
+        const int take = std::min(aligned, windowBytes);
+        const auto *samples = reinterpret_cast<const qint16 *>(pcm.constData());
+        for (int i = 0; i < take / 2; ++i)
+            mixed[i] += samples[i];
+        pcm.remove(0, take);
+        any = true;
+    }
+    if (!any)
+        return {};
+    QByteArray out(windowBytes, 0);
+    auto *samples = reinterpret_cast<qint16 *>(out.data());
+    for (int i = 0; i < mixed.size(); ++i)
+        samples[i] = static_cast<qint16>(std::clamp(mixed.at(i), -32768, 32767));
+    return out;
+}
+
 void MusicRenderer::setCoords(const QVector<QPoint> &coords)
 {
     m_coords = coords;

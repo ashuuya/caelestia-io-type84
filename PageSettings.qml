@@ -25,7 +25,6 @@ Item {
     readonly property var sleepOptions: Keymap.sleepPresets.map(minutes => ({ value: String(minutes), text: minutes === 0 ? I18n.t("settings.sleep.never") : I18n.t("settings.minutes", minutes) }))
     readonly property var systemOptions: [{ value: "0", text: I18n.t("settings.system.windows") }, { value: "1", text: I18n.t("settings.system.macos") }]
     readonly property var profileOptions: {
-        I18n.language;
         return [0, 1, 2, 3].map(i => ({ value: String(i), text: ProfileStore.name(i) }));
     }
     readonly property var backupOptions: ProfileStore.backups.map(name => ({ value: name, text: name }))
@@ -52,9 +51,14 @@ Item {
         target: ProfileStore
 
         function onApplied(index) {
-            page.notice = index >= 0 ? I18n.t("settings.profile.applied", ProfileStore.name(index)) : I18n.t("settings.backup.applied");
-            if (index >= 0)
+            if (index === -2)
+                page.notice = I18n.t("settings.backup.saved");
+            else if (index === -1)
+                page.notice = I18n.t("settings.backup.applied");
+            else {
                 page.profileIndex = index;
+                page.notice = I18n.t("settings.profile.applied", ProfileStore.name(index));
+            }
             nameField.text = ProfileStore.names[page.profileIndex] || "";
             DaemonClient.refresh();
         }
@@ -422,7 +426,7 @@ Item {
 
                 anchors.fill: parent
                 anchors.margins: Tokens.padding.large
-                text: ProfileStore.error || page.notice || I18n.t("settings.aboutText")
+                text: ProfileStore.error || page.notice || ProfileStore.notice || I18n.t("settings.aboutText")
                 color: ProfileStore.error || page.notice ? Colours.colours.error : Colours.colours.onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
@@ -435,6 +439,7 @@ Item {
 
         open: page.resetOpen
         title: I18n.t("settings.reset.confirmTitle")
+        onClosed: page.resetOpen = false
 
         Text {
             width: parent.width
