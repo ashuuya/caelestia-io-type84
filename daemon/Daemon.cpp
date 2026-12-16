@@ -208,6 +208,8 @@ Daemon::Daemon(QString runtimeDir, QObject *parent)
 {
     m_timer.setSingleShot(true);
     connect(&m_timer, &QTimer::timeout, this, &Daemon::tick);
+    m_infoPollTimer.setInterval(5000);
+    connect(&m_infoPollTimer, &QTimer::timeout, this, &Daemon::pollDeviceInfo);
     m_presenceTimer.setInterval(1000);
     connect(&m_presenceTimer, &QTimer::timeout, this, &Daemon::checkDevicePresence);
     m_calibrationTimer.setSingleShot(true);
@@ -274,7 +276,32 @@ Daemon::~Daemon()
 void Daemon::start()
 {
     tick();
+    m_infoPollTimer.start();
     m_presenceTimer.start();
+}
+
+void Daemon::pollDeviceInfo()
+{
+    if (!m_transport.isOpen() || m_sleeping || m_calibrating)
+        return;
+    const HidReply infoReply = m_transport.transact(proto::GetInfo, 48);
+    if (!infoReply.ok() || infoReply.sleeping)
+        return;
+    proto::DeviceInfo info;
+    if (!proto::parseDeviceInfo(infoReply.data, info))
+        return;
+    const bool changed = !m_hasInfo
+        || info.battery != m_info.battery
+        || info.charging != m_info.charging
+        || info.workMode != m_info.workMode
+        || info.profile != m_info.profile
+        || info.firmware != m_info.firmware;
+    if (!changed)
+        return;
+    m_info = info;
+    m_hasInfo = true;
+    m_error.clear();
+    publish();
 }
 
 bool Daemon::connectDevice(QString *error)

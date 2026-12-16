@@ -44,7 +44,7 @@ Item {
     // Model value owned by the page; the handle follows `shownValue` so drag
     // feedback never breaks the page binding.
     property real value: 0
-    property real shownValue: value
+    property real shownValue: 0
     property bool animate: false
     // Discrete controls (rates, counts) round to whole stops; continuous ones
     // (dead zones) keep the interpolated fraction.
@@ -70,8 +70,18 @@ Item {
 
     onEnabledChanged: if (!root.enabled) root.focus = false
 
-    onValueChanged: root.shownValue = root.value
-    Component.onCompleted: Qt.callLater(() => root.animate = true)
+    onValueChanged: {
+        if (root.animate)
+            root.shownValue = root.value;
+    }
+    Component.onCompleted: {
+        // Every page starts sliders from zero and morphs to the loaded value.
+        root.shownValue = 0;
+        Qt.callLater(() => {
+            root.animate = true;
+            root.shownValue = root.value;
+        });
+    }
 
     // One animation fills the value; the handle and the remaining track follow
     // it, so the track ends never move.
