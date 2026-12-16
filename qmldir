@@ -6,6 +6,7 @@ singleton DaemonClient 1.0 DaemonClient.qml
 singleton ProfileStore 1.0 ProfileStore.qml
 CsButton 1.0 CsButton.qml
 CsComboBox 1.0 CsComboBox.qml
+CsConnectedRect 1.0 CsConnectedRect.qml
 CsDialog 1.0 CsDialog.qml
 CsMenu 1.0 CsMenu.qml
 CsFadeMask 1.0 CsFadeMask.qml

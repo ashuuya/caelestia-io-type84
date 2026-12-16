@@ -11,6 +11,7 @@ import Caelestia.Config
 import "i18n"
 import "js/keymap.js" as Keymap
 import "js/assign.js" as Assign
+import "js/design.js" as Design
 
 PageScroll {
     id: root

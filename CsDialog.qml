@@ -63,23 +63,49 @@ FocusScope {
         }
     }
 
+    function cycleFocus(back) {
+        if (!root.open)
+            return;
+        const items = root.focusables();
+        if (items.length === 0)
+            return;
+        const current = root.Window.activeFocusItem;
+        let index = items.indexOf(current);
+        const step = back ? -1 : 1;
+        index = index < 0 ? (step > 0 ? 0 : items.length - 1) : (index + step + items.length) % items.length;
+        items[index].forceActiveFocus();
+    }
+
+    Shortcut {
+        sequence: "Tab"
+        context: Qt.WindowShortcut
+        enabled: root.open
+        autoRepeat: true
+        onActivated: root.cycleFocus(false)
+    }
+
+    Shortcut {
+        sequence: "Shift+Tab"
+        context: Qt.WindowShortcut
+        enabled: root.open
+        autoRepeat: true
+        onActivated: root.cycleFocus(true)
+    }
+
+    Keys.onTabPressed: event => {
+        root.cycleFocus(false);
+        event.accepted = true;
+    }
+    Keys.onBacktabPressed: event => {
+        root.cycleFocus(true);
+        event.accepted = true;
+    }
+
     Keys.onPressed: event => {
         if (!root.open)
             return;
         if (event.key === Qt.Key_Escape) {
             root.dismiss();
-            event.accepted = true;
-        } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
-            const items = root.focusables();
-            if (items.length === 0) {
-                event.accepted = true;
-                return;
-            }
-            const current = root.Window.activeFocusItem;
-            let index = items.indexOf(current);
-            const step = event.key === Qt.Key_Tab ? 1 : -1;
-            index = index < 0 ? (step > 0 ? 0 : items.length - 1) : (index + step + items.length) % items.length;
-            items[index].forceActiveFocus();
             event.accepted = true;
         }
     }

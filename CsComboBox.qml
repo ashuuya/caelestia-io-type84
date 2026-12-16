@@ -199,11 +199,16 @@ Item {
         onSelected: value => root.selected(value)
     }
 
+    // Conservative row estimate avoids a binding loop through menu.implicitHeight.
+    readonly property real menuEstimatedHeight: root.options.length
+        * (Tokens.font.body.medium.pointSize * 1.4 + Tokens.padding.medium * 2)
+        + Tokens.padding.extraSmall * 2
+
     // Menu drops up when it would cross the bottom of the window.
     readonly property bool menuOnTop: {
         if (!QsWindow.contentItem)
             return false;
         const p = expandBtn.mapToItem(QsWindow.contentItem, 0, expandBtn.height);
-        return p.y + menu.implicitHeight + Tokens.spacing.small > QsWindow.contentItem.height - Tokens.padding.large;
+        return p.y + root.menuEstimatedHeight + Tokens.spacing.small > QsWindow.contentItem.height - Tokens.padding.large;
     }
 }
