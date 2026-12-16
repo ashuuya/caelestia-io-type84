@@ -261,7 +261,8 @@ FloatingWindow {
                 implicitWidth: pill.implicitWidth + Tokens.padding.medium * 2
                 implicitHeight: pill.implicitHeight + Tokens.padding.small * 2
                 radius: Tokens.rounding.full
-                color: Colours.layer(Colours.colours.surfaceContainerHigh, 1)
+                // Status must stay readable over page content: opaque surface.
+                color: Qt.alpha(Colours.layer(Colours.colours.surfaceContainerHigh, 1), 1)
 
                 HoverHandler {
                     id: statusHover
@@ -298,7 +299,7 @@ FloatingWindow {
                     width: tooltipColumn.implicitWidth + Tokens.padding.medium * 2
                     height: tooltipColumn.implicitHeight + Tokens.padding.medium * 2
                     radius: Tokens.rounding.medium
-                    color: Colours.layer(Colours.colours.surfaceContainerHigh, 2)
+                    color: Qt.alpha(Colours.layer(Colours.colours.surfaceContainerHigh, 2), 1)
                     border.width: Design.strokeThin
                     border.color: Colours.colours.outlineVariant
                     z: 100
