@@ -538,24 +538,6 @@ public:
                 + musicModeLabel(code), QStringLiteral("music_mode:%1").arg(code));
         }
         add(&m_root, QString(), {}, false, true);
-        Entry *refreshMenu = add(&m_root, QStringLiteral("Обновить статус"), QStringLiteral("refresh"), awake);
-        {
-            const bool hasDevice = !device.isEmpty() && device.contains(QStringLiteral("battery"));
-            const QString battery = hasDevice ? QString::number(device.value(QStringLiteral("battery")).toInt()) : QStringLiteral("—");
-            const bool charging = device.value(QStringLiteral("charging")).toBool();
-            const QString firstLine = QStringLiteral("%1 · %2%%3 · %4 Гц")
-                .arg(transportLabel(status))
-                .arg(battery)
-                .arg(charging ? QStringLiteral(" ⚡") : QString())
-                .arg(game.value(QStringLiteral("reportRateHz")).toInt());
-            add(refreshMenu, firstLine, {}, false);
-            add(refreshMenu, charging ? QStringLiteral("%1% · зарядка").arg(battery)
-                                      : QStringLiteral("%1% · от батареи").arg(battery), {}, false);
-            add(refreshMenu, QStringLiteral("Прошивка v%1").arg(device.value(QStringLiteral("firmware")).toString()), {}, false);
-            const QString node = status.value(QStringLiteral("path")).toString().split(QLatin1Char('/')).last();
-            if (!node.isEmpty())
-                add(refreshMenu, QStringLiteral("%1 · PID %2").arg(node).arg(status.value(QStringLiteral("pid")).toVariant().toString()), {}, false);
-        }
         add(&m_root, QStringLiteral("Открыть софт IO Type 84"), QStringLiteral("open"));
         add(&m_root, QStringLiteral("Завершить службу"), QStringLiteral("quit"));
 
@@ -653,8 +635,6 @@ public:
                 if (nodeId > 0)
                     invoke(QStringLiteral("music.start"), {{QStringLiteral("nodeId"), nodeId}});
             }
-        } else if (action == QLatin1String("refresh")) {
-            invoke(QStringLiteral("device.refresh"));
         } else if (action == QLatin1String("open")) {
             QProcess::startDetached(QStringLiteral("caelestia-io-type84"), {});
         } else if (action == QLatin1String("quit")) {
@@ -861,13 +841,8 @@ bool TrayNode::handleMessage(const QDBusMessage &message, const QDBusConnection 
         }
         if (member == QLatin1String("AboutToShow")) {
             const int id = args.value(0).toInt();
-            bool refresh = id == 0;
-            if (!refresh) {
-                const auto lookup = m_priv->findNode(id);
-                refresh = lookup.found && lookup.entry->action == QLatin1String("refresh");
-            }
-            if (refresh) {
-                // Opening the menu or its refresh submenu fetches fresh state.
+            if (id == 0) {
+                // Opening the menu fetches fresh battery/charging state first.
                 m_priv->invoke(QStringLiteral("device.refresh"));
                 m_priv->update();
             }
