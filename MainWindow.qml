@@ -80,11 +80,34 @@ FloatingWindow {
             return I18n.t("status.sleeping");
         const device = win.status.device || ({});
         let text = win.transportLabel();
-        if (device.battery > 0)
+        if (device.battery !== undefined)
             text += ` · ${device.battery}%`;
-        else if (device.charging)
+        if (device.charging)
             text += ` · ${I18n.t("status.charging")}`;
         return text;
+    }
+
+    readonly property var statusTooltipLines: {
+        if (!win.live)
+            return [I18n.t("status.disconnected")];
+        const device = win.status.device || ({});
+        const game = win.status.game || ({});
+        const lines = [];
+        if (device.battery !== undefined)
+            lines.push(`${device.battery}%${device.charging ? ` · ${I18n.t("status.charging")}` : ""}`);
+        const link = win.transportLabel();
+        const rate = game.reportRateHz ? `${game.reportRateHz} ${I18n.t("settings.hz")}` : "";
+        const second = [link, rate].filter(part => part !== "").join(" · ");
+        if (second !== "")
+            lines.push(second);
+        if (device.firmware)
+            lines.push(`${I18n.t("settings.about.firmware")} v${device.firmware}`);
+        const path = String(win.status.path || "");
+        if (path !== "") {
+            const node = path.split("/").pop();
+            lines.push(`${node} · PID ${win.status.pid ?? "—"}`);
+        }
+        return lines;
     }
 
     onClosed: win.hideWindow()
@@ -209,6 +232,7 @@ FloatingWindow {
             Layout.fillWidth: true
             Layout.rightMargin: closeBlob.implicitWidth + Tokens.padding.small
             spacing: Tokens.spacing.medium
+            z: 20
 
             ColumnLayout {
                 Layout.fillWidth: true
@@ -232,10 +256,16 @@ FloatingWindow {
             }
 
             Rectangle {
+                id: statusPill
+
                 implicitWidth: pill.implicitWidth + Tokens.padding.medium * 2
                 implicitHeight: pill.implicitHeight + Tokens.padding.small * 2
                 radius: Tokens.rounding.full
                 color: Colours.layer(Colours.colours.surfaceContainerHigh, 1)
+
+                HoverHandler {
+                    id: statusHover
+                }
 
                 RowLayout {
                     id: pill
@@ -256,6 +286,42 @@ FloatingWindow {
                         text: win.statusText()
                         color: Colours.colours.onSurfaceVariant
                         font: Tokens.font.label.medium
+                    }
+                }
+
+                Rectangle {
+                    id: statusTooltip
+
+                    visible: statusHover.hovered
+                    x: statusPill.width - width
+                    y: statusPill.height + Tokens.spacing.small
+                    width: tooltipColumn.implicitWidth + Tokens.padding.medium * 2
+                    height: tooltipColumn.implicitHeight + Tokens.padding.medium * 2
+                    radius: Tokens.rounding.medium
+                    color: Colours.layer(Colours.colours.surfaceContainerHigh, 2)
+                    border.width: Design.strokeThin
+                    border.color: Colours.colours.outlineVariant
+                    z: 100
+
+                    Column {
+                        id: tooltipColumn
+
+                        x: Tokens.padding.medium
+                        y: Tokens.padding.medium
+                        spacing: Tokens.spacing.extraSmall
+
+                        Repeater {
+                            model: win.statusTooltipLines
+
+                            Text {
+                                required property var modelData
+
+                                text: String(modelData)
+                                textFormat: Text.PlainText
+                                color: Colours.colours.onSurface
+                                font: Tokens.font.body.small
+                            }
+                        }
                     }
                 }
             }

@@ -310,21 +310,22 @@ public:
         const QJsonObject device = status.value(QStringLiteral("device")).toObject();
         const QJsonObject game = status.value(QStringLiteral("game")).toObject();
         const QJsonObject music = status.value(QStringLiteral("music")).toObject();
-        const QString transport = status.value(QStringLiteral("transport")).toString();
-        const QString link = transport == QLatin1String("usb") ? QStringLiteral("USB")
-            : transport == QLatin1String("2.4g") ? QStringLiteral("2.4G")
-            : transport == QLatin1String("bluetooth") ? QStringLiteral("Bluetooth") : transport;
-        const QString battery = QString::number(device.value(QStringLiteral("battery")).toInt());
+        const QString link = transportLabel(status);
+        const bool hasDevice = device.contains(QStringLiteral("battery"));
+        const QString battery = hasDevice ? QString::number(device.value(QStringLiteral("battery")).toInt()) : QStringLiteral("—");
         QString title = QStringLiteral("IO Type 84");
         QString body;
         if (!connected) {
             body = QStringLiteral("Ресивер не подключён");
         } else if (sleeping) {
-            title = QStringLiteral("IO Type 84 · Сон 2.4G (%1%)").arg(battery);
-            body = QStringLiteral("Опрос паузирован · таймер %1 мин").arg(game.value(QStringLiteral("sleepMinutes")).toInt());
+            title = hasDevice ? QStringLiteral("IO Type 84 · Сон 2.4G (%1%)").arg(battery)
+                              : QStringLiteral("IO Type 84 · Сон 2.4G");
+            const QString sleepText = game.contains(QStringLiteral("sleepMinutes"))
+                ? QString::number(game.value(QStringLiteral("sleepMinutes")).toInt()) : QStringLiteral("—");
+            body = QStringLiteral("Опрос паузирован · таймер %1 мин").arg(sleepText);
         } else {
             const bool charging = device.value(QStringLiteral("charging")).toBool();
-            title = QStringLiteral("IO Type 84 · %1%2%3").arg(link, battery,
+            title = QStringLiteral("IO Type 84 · %1 · %2%%3").arg(link, battery,
                 charging ? QStringLiteral(" ⚡") : QString());
             body = QStringLiteral("%1 Гц · сон %2 мин · FW v%3%4")
                 .arg(game.value(QStringLiteral("reportRateHz")).toInt())
@@ -363,6 +364,18 @@ public:
     SniToolTip toolTip() const
     {
         return SniToolTip { QStringLiteral("caelestia-io-type84"), {}, m_tipTitle, m_tipBody };
+    }
+
+    QString transportLabel(const QJsonObject &status) const
+    {
+        const QString transport = status.value(QStringLiteral("transport")).toString();
+        if (transport == QLatin1String("usb"))
+            return QStringLiteral("USB");
+        if (transport == QLatin1String("2.4g"))
+            return QStringLiteral("2.4G");
+        if (transport == QLatin1String("bluetooth"))
+            return QStringLiteral("Bluetooth");
+        return transport.isEmpty() ? QStringLiteral("—") : transport;
     }
 
     QVariant propertyValue(bool item, const QString &name) const
@@ -464,12 +477,16 @@ public:
         QString head1 = QStringLiteral("IO Type 84 · Не подключена");
         QString head2 = QStringLiteral("Ожидание 2.4G-ресивера / USB…");
         if (connected && sleeping) {
-            head1 = QStringLiteral("Сон 2.4G · %1%").arg(device.value(QStringLiteral("battery")).toInt());
+            head1 = device.contains(QStringLiteral("battery"))
+                ? QStringLiteral("Сон 2.4G · %1%").arg(device.value(QStringLiteral("battery")).toInt())
+                : QStringLiteral("Сон 2.4G");
             head2 = QStringLiteral("Нажмите любую клавишу");
         } else if (connected) {
-            head1 = QStringLiteral("%1%2 · %3 Гц")
+            const bool charging = device.value(QStringLiteral("charging")).toBool();
+            head1 = QStringLiteral("%1 · %2%%3 · %4 Гц")
+                .arg(transportLabel(status))
                 .arg(device.value(QStringLiteral("battery")).toInt())
-                .arg(device.value(QStringLiteral("charging")).toBool() ? QStringLiteral(" ⚡") : QString())
+                .arg(charging ? QStringLiteral(" ⚡") : QString())
                 .arg(game.value(QStringLiteral("reportRateHz")).toInt());
             head2 = QStringLiteral("Сон %1 мин · режим %2")
                 .arg(game.value(QStringLiteral("sleepMinutes")).toInt())
