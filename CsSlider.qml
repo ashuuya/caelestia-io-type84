@@ -77,19 +77,17 @@ Item {
     Component.onCompleted: {
         // Every page starts sliders from zero and morphs to the loaded value.
         root.shownValue = 0;
-        Qt.callLater(() => {
-            root.animate = true;
-            root.shownValue = root.value;
-        });
+        root.animate = true;
+        Qt.callLater(() => root.shownValue = root.value);
     }
 
-    // One animation fills the value; the handle and the remaining track follow
-    // it, so the track ends never move.
+    // Same opening morph as Caelestia StyledSlider's `Behavior on filledWidth
+    // { Anim {} }`: DefaultSpatial duration and easing.
     Behavior on shownFraction {
         enabled: !dragArea.pressed && root.animate
         NumberAnimation {
-            duration: Tokens.anim.durations.expressiveFastEffects
-            easing: Tokens.anim.expressiveFastEffects
+            duration: Tokens.anim.durations.expressiveDefaultSpatial
+            easing: Tokens.anim.expressiveDefaultSpatial
         }
     }
 

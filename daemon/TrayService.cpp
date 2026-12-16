@@ -771,8 +771,13 @@ bool TrayNode::handleMessage(const QDBusMessage &message, const QDBusConnection 
             return true;
         }
         if (message.member() == QLatin1String("ContextMenu")
-            || message.member() == QLatin1String("SecondaryActivate")
-            || message.member() == QLatin1String("Scroll")) {
+            || message.member() == QLatin1String("SecondaryActivate")) {
+            sendVoid();
+            m_priv->invoke(QStringLiteral("device.refresh"));
+            m_priv->update();
+            return true;
+        }
+        if (message.member() == QLatin1String("Scroll")) {
             sendVoid();
             return true;
         }
@@ -841,11 +846,8 @@ bool TrayNode::handleMessage(const QDBusMessage &message, const QDBusConnection 
         }
         if (member == QLatin1String("AboutToShow")) {
             const int id = args.value(0).toInt();
-            if (id == 0) {
-                // Opening the menu fetches fresh battery/charging state first.
-                m_priv->invoke(QStringLiteral("device.refresh"));
+            if (id == 0)
                 m_priv->update();
-            }
             sendReply({QVariant::fromValue(false)});
             return true;
         }
