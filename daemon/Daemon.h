@@ -32,6 +32,7 @@ signals:
 
 private:
     void tick();
+    void checkDevicePresence();
     void pollCalibration();
     void publishCalibration();
     void finishCalibration(const QString &error);
@@ -56,6 +57,7 @@ private:
     void publish();
     HidTransport m_transport;
     QTimer m_timer;
+    QTimer m_presenceTimer;
     QTimer m_calibrationTimer;
     proto::DeviceInfo m_info;
     proto::GameMode m_game;

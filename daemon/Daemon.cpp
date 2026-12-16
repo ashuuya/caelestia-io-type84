@@ -208,6 +208,8 @@ Daemon::Daemon(QString runtimeDir, QObject *parent)
 {
     m_timer.setSingleShot(true);
     connect(&m_timer, &QTimer::timeout, this, &Daemon::tick);
+    m_presenceTimer.setInterval(1000);
+    connect(&m_presenceTimer, &QTimer::timeout, this, &Daemon::checkDevicePresence);
     m_calibrationTimer.setSingleShot(true);
     connect(&m_calibrationTimer, &QTimer::timeout, this, &Daemon::pollCalibration);
     connect(&m_transport, &HidTransport::sleepChanged, this, [this](bool sleeping) {
@@ -272,6 +274,7 @@ Daemon::~Daemon()
 void Daemon::start()
 {
     tick();
+    m_presenceTimer.start();
 }
 
 bool Daemon::connectDevice(QString *error)
@@ -925,6 +928,64 @@ HidReply Daemon::writeWithRetry(quint8 command, int contentSize, const QByteArra
     if (!m_sleeping)
         m_timer.start(reply.ok() ? PollIntervalMs : 3000);
     return reply;
+}
+
+void Daemon::checkDevicePresence()
+{
+    if (m_calibrating)
+        return;
+
+    HidNodes nodes;
+    QString discoveryError;
+    const bool found = HidDiscovery::discover(nodes, &discoveryError);
+
+    if (!m_transport.isOpen()) {
+        if (!found)
+            return;
+        QString error;
+        if (!connectDevice(&error)) {
+            m_error = error;
+            m_timer.start(3000);
+            return;
+        }
+        if (m_sleeping)
+            m_error = QStringLiteral("sleeping");
+        else {
+            m_error.clear();
+            m_timer.start(PollIntervalMs);
+        }
+        return;
+    }
+
+    if (found && nodes.ctrlPath == m_path && nodes.transport == m_transportName)
+        return;
+
+    if (!found) {
+        // Discovery can fail transiently while sysfs settles; only drop the
+        // current device once its hidraw node is really gone.
+        const QString sysPath = QStringLiteral("/sys/class/hidraw/") + QFileInfo(m_path).fileName();
+        if (QFileInfo::exists(sysPath))
+            return;
+    }
+
+    disconnectDevice();
+    if (found) {
+        QString error;
+        if (connectDevice(&error)) {
+            if (m_sleeping)
+                m_error = QStringLiteral("sleeping");
+            else {
+                m_error.clear();
+                m_timer.start(PollIntervalMs);
+            }
+            return;
+        }
+        m_error = error;
+    } else {
+        m_error = discoveryError;
+    }
+    m_timer.start(3000);
+    publish();
 }
 
 void Daemon::tick()
