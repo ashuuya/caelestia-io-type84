@@ -64,7 +64,9 @@ MouseArea {
                 }
             }
             root.highlightIndex = index;
+            root.refreshAnchors();
             Qt.callLater(() => {
+                root.refreshAnchors();
                 root.forceActiveFocus();
                 root.ensureHighlightVisible();
             });
@@ -114,28 +116,33 @@ MouseArea {
             p = p.parent;
         return p;
     }
+    readonly property real overlayWidth: root.parent ? root.parent.width : 0
+    readonly property real overlayHeight: root.parent ? root.parent.height : 0
+    readonly property int scrollOffset: root.scroller
+        ? Math.round(root.scroller.contentX + root.scroller.contentY)
+        : -1
+    property point anchorTopLeft: Qt.point(0, 0)
+    property point anchorBottomRight: Qt.point(0, 0)
+
+    onOverlayWidthChanged: root.refreshAnchors()
+    onOverlayHeightChanged: root.refreshAnchors()
+    onScrollOffsetChanged: root.refreshAnchors()
+    onParentChanged: root.refreshAnchors()
+
+    function refreshAnchors(): void {
+        if (!root.parent || !root.attachTo)
+            return;
+        root.anchorTopLeft = root.attachTo.mapToItem(root.parent, 0, 0);
+        root.anchorBottomRight = root.attachTo.mapToItem(root.parent, root.attachTo.width, root.attachTo.height);
+    }
+
     TransformWatcher {
         id: watcher
 
         a: root.parent
         b: root.attachTo
-    }
 
-    readonly property point anchorTopLeft: {
-        const transform = watcher.transform; // mapToItem is not reactive
-        const scrollerOffset = root.scroller ? root.scroller.contentX + root.scroller.contentY : -1;
-        const overlayWidth = root.parent ? root.parent.width : 0;
-        const overlayHeight = root.parent ? root.parent.height : 0;
-        return transform !== undefined && scrollerOffset >= 0 && root.attachTo && overlayWidth >= 0 && overlayHeight >= 0
-            ? root.attachTo.mapToItem(root.parent, 0, 0) : Qt.point(0, 0);
-    }
-    readonly property point anchorBottomRight: {
-        const transform = watcher.transform; // mapToItem is not reactive
-        const scrollerOffset = root.scroller ? root.scroller.contentX + root.scroller.contentY : -1;
-        const overlayWidth = root.parent ? root.parent.width : 0;
-        const overlayHeight = root.parent ? root.parent.height : 0;
-        return transform !== undefined && scrollerOffset >= 0 && root.attachTo && overlayWidth >= 0 && overlayHeight >= 0
-            ? root.attachTo.mapToItem(root.parent, root.attachTo.width, root.attachTo.height) : Qt.point(0, 0);
+        onTransformChanged: root.refreshAnchors()
     }
 
     function ensureHighlightVisible(): void {
@@ -174,52 +181,38 @@ MouseArea {
         id: menu
 
         readonly property real edgeMargin: Tokens.padding.small
+        readonly property real rowHeight: Tokens.font.body.medium.pointSize * 1.4 + Tokens.padding.medium * 2
         readonly property real naturalWidth: Math.max(root.attachTo ? root.attachTo.width : 0,
             column.implicitWidth + Tokens.padding.extraSmall * 2)
         readonly property real naturalHeight: column.implicitHeight + Tokens.padding.extraSmall * 2
         readonly property real maxMenuWidth: root.parent ? Math.max(0, root.parent.width - edgeMargin * 2) : 0
-        readonly property real maxMenuHeight: root.parent ? Math.max(0, root.parent.height - edgeMargin * 2) : 0
+        // Always drop below the trigger; only flip above when the trigger is
+        // closer than two rows to the bottom edge of the window.
+        readonly property bool nearBottom: root.parent
+            ? root.parent.height - root.anchorBottomRight.y < rowHeight * 2
+            : false
+        readonly property bool opensAbove: root.attachSideY === CsMenu.Top || nearBottom
+        readonly property real sideSpace: {
+            if (!root.parent || root.parent.height <= 0)
+                return naturalHeight;
+            return opensAbove
+                ? root.anchorTopLeft.y - root.marginY - edgeMargin
+                : root.parent.height - edgeMargin - root.anchorBottomRight.y - root.marginY;
+        }
 
         x: {
-            const transform = watcher.transform;
             const side = root.attachSideX === CsMenu.Left ? root.anchorTopLeft : root.anchorBottomRight;
             const overlayWidth = root.parent ? root.parent.width : 0;
             let value = side.x - (root.thisSideX === CsMenu.Right ? width : 0) + root.marginX;
-            if (transform !== undefined && overlayWidth > 0) {
+            if (overlayWidth > 0) {
                 value = Math.min(Math.max(value, edgeMargin), Math.max(edgeMargin, overlayWidth - edgeMargin - width));
             }
             return value;
         }
         y: {
-            const transform = watcher.transform;
-            const overlayHeight = root.parent ? root.parent.height : 0;
-            const top = edgeMargin;
-            const bottom = overlayHeight - edgeMargin;
-            const gap = root.marginY;
-            const belowY = root.anchorBottomRight.y + gap;
-            const aboveY = root.anchorTopLeft.y - height - gap;
-            const preferAbove = root.attachSideY === CsMenu.Top;
-            let value = preferAbove ? aboveY : belowY;
-            if (transform !== undefined && overlayHeight > 0) {
-                const fitsBelow = belowY + height <= bottom;
-                const fitsAbove = aboveY >= top;
-                if (!preferAbove) {
-                    if (fitsBelow)
-                        value = belowY;
-                    else if (fitsAbove)
-                        value = aboveY;
-                    else
-                        value = Math.min(Math.max(belowY, top), Math.max(top, bottom - height));
-                } else {
-                    if (fitsAbove)
-                        value = aboveY;
-                    else if (fitsBelow)
-                        value = belowY;
-                    else
-                        value = Math.min(Math.max(aboveY, top), Math.max(top, bottom - height));
-                }
-            }
-            return value;
+            return opensAbove
+                ? root.anchorTopLeft.y - height - root.marginY
+                : root.anchorBottomRight.y + root.marginY;
         }
 
         visible: root.expanded || root.opacity > 0
@@ -230,7 +223,7 @@ MouseArea {
         enabled: root.expanded
 
         implicitWidth: maxMenuWidth > 0 ? Math.min(naturalWidth, maxMenuWidth) : naturalWidth
-        implicitHeight: maxMenuHeight > 0 ? Math.min(naturalHeight, maxMenuHeight) : naturalHeight
+        implicitHeight: sideSpace > 0 ? Math.min(naturalHeight, sideSpace) : naturalHeight
 
         RectangularShadow {
             anchors.fill: menu
