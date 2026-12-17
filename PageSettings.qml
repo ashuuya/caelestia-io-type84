@@ -302,6 +302,7 @@ Item {
 
         SettingRow {
             label: I18n.t("settings.about.firmware")
+            divided: true
             first: true
 
             Text {
@@ -313,6 +314,7 @@ Item {
 
         SettingRow {
             label: I18n.t("settings.about.link")
+            divided: true
 
             Text {
                 text: page.live ? `${DaemonClient.status.transport || page.dash} · ${DaemonClient.status.path || page.dash}` : page.dash
@@ -323,6 +325,7 @@ Item {
 
         SettingRow {
             label: I18n.t("settings.about.ids")
+            divided: true
 
             Text {
                 text: page.device.pidHex ? `0c45:${page.device.pidHex} · ${I18n.t("settings.about.profile", (page.device.profile ?? 0) + 1)} · work ${page.device.workMode}` : page.dash
@@ -333,6 +336,7 @@ Item {
 
         SettingRow {
             label: I18n.t("settings.about.power")
+            divided: true
             last: true
 
             Text {
@@ -349,6 +353,7 @@ Item {
         SettingRow {
             label: I18n.t("settings.language")
             description: I18n.t("settings.language.desc")
+            divided: true
             first: true
 
             CsSegmentedButtons {
@@ -364,6 +369,7 @@ Item {
         SettingRow {
             label: I18n.t("settings.daemon")
             description: I18n.t("settings.daemon.desc")
+            divided: true
 
             RowLayout {
                 spacing: Tokens.spacing.small
@@ -385,6 +391,7 @@ Item {
 
         SettingRow {
             label: I18n.t("settings.version")
+            divided: true
 
             Text {
                 text: DaemonClient.status.version || page.dash
@@ -395,6 +402,7 @@ Item {
 
         SettingRow {
             label: I18n.t("settings.socket")
+            divided: true
 
             Text {
                 text: DaemonClient.socketPath
@@ -405,6 +413,7 @@ Item {
 
         SettingRow {
             label: I18n.t("settings.config")
+            divided: true
             last: true
 
             Text {

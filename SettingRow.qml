@@ -15,10 +15,29 @@ CsConnectedRect {
     property string label: ""
     property string description: ""
     property bool interactive: false
+    // Flat list style: no row container, rows are separated by a thin line.
+    property bool divided: false
     signal clicked()
+
+    color: root.divided ? "transparent" : Colours.layer(Colours.colours.surfaceContainerLow, 1)
+    topLeftRadius: root.divided ? 0 : (root.first ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall)
+    topRightRadius: root.divided ? 0 : (root.first ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall)
+    bottomLeftRadius: root.divided ? 0 : (root.last ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall)
+    bottomRightRadius: root.divided ? 0 : (root.last ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall)
 
     Layout.fillWidth: true
     implicitHeight: Math.max(text.implicitHeight, slot.implicitHeight) + Tokens.padding.medium * 2
+
+    Rectangle {
+        visible: root.divided && !root.last
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: Tokens.padding.largeIncreased
+        anchors.rightMargin: Tokens.padding.largeIncreased
+        anchors.bottom: parent.bottom
+        height: 1
+        color: Colours.colours.outlineVariant
+    }
 
     CsStateLayer {
         id: stateLayer
