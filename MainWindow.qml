@@ -45,7 +45,13 @@ FloatingWindow {
     implicitWidth: win.naturalWidth
     implicitHeight: win.naturalHeight
     minimumSize: Qt.size(Tokens.sizes.nexus.minWidth, Tokens.sizes.nexus.minHeight)
-    color: Colours.ready ? Colours.layer(Colours.colours.surface, 0) : "transparent"
+    color: {
+        if (!win.palette.ready)
+            return "transparent";
+        const surface = Colours.layer(Colours.colours.surface, 0);
+        // Like a terminal app: fullscreen drops the translucent shell alpha.
+        return win.fullscreen ? Qt.alpha(surface, 1) : surface;
+    }
     surfaceFormat.opaque: false
     visible: true
 
