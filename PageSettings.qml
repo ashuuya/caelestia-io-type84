@@ -175,8 +175,8 @@ Item {
             onMoved: value => page.write({ keyDelay: Math.round(value) })
         }
 
-        SettingRow {
-            label: I18n.t("settings.profileTitle")
+        SectionHeader {
+            text: I18n.t("settings.profileTitle")
         }
 
         SettingRow {
