@@ -14,9 +14,14 @@
 #include <QDBusVariant>
 #include <QDBusVirtualObject>
 #include <QDateTime>
+#include <QFile>
+#include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QStandardPaths>
 #include <QProcessEnvironment>
 #include <QCoreApplication>
 #include <QHash>
@@ -278,6 +283,17 @@ public:
             if (name == QLatin1String("device"))
                 update();
         });
+        m_languageWatcher = new QFileSystemWatcher(this);
+        connect(m_languageWatcher, &QFileSystemWatcher::fileChanged, this, [this] {
+            syncLanguageWatch();
+            reloadLanguage();
+        });
+        connect(m_languageWatcher, &QFileSystemWatcher::directoryChanged, this, [this] {
+            syncLanguageWatch();
+            reloadLanguage();
+        });
+        loadLanguage();
+        syncLanguageWatch();
         update();
         return true;
     }
@@ -294,6 +310,58 @@ public:
     QJsonObject invoke(const QString &method, const QJsonObject &params = {})
     {
         return m_daemon->handle(method, params, nullptr, nullptr);
+    }
+
+    QString text(const QString &ru, const QString &en) const
+    {
+        return m_language == QLatin1String("en") ? en : ru;
+    }
+
+    static QString readLanguage(const QString &path)
+    {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly))
+            return {};
+        const QJsonObject data = QJsonDocument::fromJson(file.readAll()).object();
+        const QString language = data.value(QStringLiteral("language")).toString();
+        return language == QLatin1String("ru") || language == QLatin1String("en") ? language : QString();
+    }
+
+    void loadLanguage()
+    {
+        const QString root = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+        QString language = readLanguage(profiles::configDir() + QStringLiteral("/ui.json"));
+        if (language.isEmpty())
+            language = readLanguage(root + QStringLiteral("/io-type84/settings.json"));
+        m_language = language.isEmpty() ? QStringLiteral("ru") : language;
+    }
+
+    void syncLanguageWatch()
+    {
+        if (!m_languageWatcher)
+            return;
+        const QString root = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+        const QStringList dirs { root, profiles::configDir(), root + QStringLiteral("/io-type84") };
+        for (const QString &dir : dirs) {
+            if (QFileInfo::exists(dir) && !m_languageWatcher->directories().contains(dir))
+                m_languageWatcher->addPath(dir);
+        }
+        const QStringList files {
+            profiles::configDir() + QStringLiteral("/ui.json"),
+            root + QStringLiteral("/io-type84/settings.json"),
+        };
+        for (const QString &file : files) {
+            if (QFileInfo::exists(file) && !m_languageWatcher->files().contains(file))
+                m_languageWatcher->addPath(file);
+        }
+    }
+
+    void reloadLanguage()
+    {
+        const QString previous = m_language;
+        loadLanguage();
+        if (m_language != previous)
+            update();
     }
 
     void update()
@@ -316,18 +384,22 @@ public:
         QString title = QStringLiteral("IO Type 84");
         QString body;
         if (!connected) {
-            body = QStringLiteral("Ресивер не подключён");
+            body = text(QStringLiteral("Ресивер не подключён"), QStringLiteral("Receiver not connected"));
         } else if (sleeping) {
-            title = hasDevice ? QStringLiteral("IO Type 84 · Сон 2.4G (%1%)").arg(battery)
-                              : QStringLiteral("IO Type 84 · Сон 2.4G");
+            title = hasDevice ? text(QStringLiteral("IO Type 84 · Сон 2.4G (%1%)").arg(battery),
+                                     QStringLiteral("IO Type 84 · 2.4G sleep (%1%)").arg(battery))
+                              : text(QStringLiteral("IO Type 84 · Сон 2.4G"),
+                                     QStringLiteral("IO Type 84 · 2.4G sleep"));
             const QString sleepText = game.contains(QStringLiteral("sleepMinutes"))
                 ? QString::number(game.value(QStringLiteral("sleepMinutes")).toInt()) : QStringLiteral("—");
-            body = QStringLiteral("Опрос паузирован · таймер %1 мин").arg(sleepText);
+            body = text(QStringLiteral("Опрос паузирован · таймер %1 мин").arg(sleepText),
+                        QStringLiteral("Polling paused · timer %1 min").arg(sleepText));
         } else {
             const bool charging = device.value(QStringLiteral("charging")).toBool();
             title = QStringLiteral("IO Type 84 · %1 · %2%%3").arg(link, battery,
                 charging ? QStringLiteral(" ⚡") : QString());
-            body = QStringLiteral("%1 Гц · сон %2 мин · FW v%3%4")
+            body = text(QStringLiteral("%1 Гц · сон %2 мин · FW v%3%4"),
+                        QStringLiteral("%1 Hz · sleep %2 min · FW v%3%4"))
                 .arg(game.value(QStringLiteral("reportRateHz")).toInt())
                 .arg(game.value(QStringLiteral("sleepMinutes")).toInt())
                 .arg(device.value(QStringLiteral("firmware")).toString())
@@ -474,21 +546,22 @@ public:
         const QJsonObject music = status.value(QStringLiteral("music")).toObject();
         const bool awake = connected && !sleeping;
 
-        QString head1 = QStringLiteral("IO Type 84 · Не подключена");
-        QString head2 = QStringLiteral("Ожидание 2.4G-ресивера / USB…");
+        QString head1 = text(QStringLiteral("IO Type 84 · Не подключена"), QStringLiteral("IO Type 84 · Not connected"));
+        QString head2 = text(QStringLiteral("Ожидание 2.4G-ресивера / USB…"), QStringLiteral("Waiting for 2.4G receiver / USB…"));
         if (connected && sleeping) {
             head1 = device.contains(QStringLiteral("battery"))
-                ? QStringLiteral("Сон 2.4G · %1%").arg(device.value(QStringLiteral("battery")).toInt())
-                : QStringLiteral("Сон 2.4G");
-            head2 = QStringLiteral("Нажмите любую клавишу");
+                ? text(QStringLiteral("Сон 2.4G · %1%").arg(device.value(QStringLiteral("battery")).toInt()),
+                       QStringLiteral("2.4G sleep · %1%").arg(device.value(QStringLiteral("battery")).toInt()))
+                : text(QStringLiteral("Сон 2.4G"), QStringLiteral("2.4G sleep"));
+            head2 = text(QStringLiteral("Нажмите любую клавишу"), QStringLiteral("Press any key"));
         } else if (connected) {
             const bool charging = device.value(QStringLiteral("charging")).toBool();
-            head1 = QStringLiteral("%1 · %2%%3 · %4 Гц")
+            head1 = text(QStringLiteral("%1 · %2%%3 · %4 Гц"), QStringLiteral("%1 · %2%%3 · %4 Hz"))
                 .arg(transportLabel(status))
                 .arg(device.value(QStringLiteral("battery")).toInt())
                 .arg(charging ? QStringLiteral(" ⚡") : QString())
                 .arg(game.value(QStringLiteral("reportRateHz")).toInt());
-            head2 = QStringLiteral("Сон %1 мин · режим %2")
+            head2 = text(QStringLiteral("Сон %1 мин · режим %2"), QStringLiteral("Sleep %1 min · mode %2"))
                 .arg(game.value(QStringLiteral("sleepMinutes")).toInt())
                 .arg(game.value(QStringLiteral("systemMode")).toInt() == 1 ? QStringLiteral("macOS") : QStringLiteral("Windows"));
         }
@@ -499,38 +572,39 @@ public:
         const QJsonObject store = invoke(QStringLiteral("profile.list"));
         const QJsonArray names = store.value(QStringLiteral("names")).toArray();
         const int active = store.value(QStringLiteral("active")).toInt();
-        Entry *profiles = add(&m_root, QStringLiteral("Профиль"), {}, connected);
+        Entry *profiles = add(&m_root, text(QStringLiteral("Профиль"), QStringLiteral("Profile")), {}, connected);
         for (int i = 0; i < 4; ++i) {
             QString name = names.at(i).toString();
             if (name.isEmpty())
-                name = QStringLiteral("Профиль %1").arg(i + 1);
+                name = text(QStringLiteral("Профиль %1"), QStringLiteral("Profile %1")).arg(i + 1);
             add(profiles, (i == active ? QStringLiteral("● ") : QStringLiteral("○ ")) + name,
                 QStringLiteral("profile:%1").arg(i), awake);
         }
 
-        Entry *sleep = add(&m_root, QStringLiteral("Таймер сна 2.4G"), {}, connected);
+        Entry *sleep = add(&m_root, text(QStringLiteral("Таймер сна 2.4G"), QStringLiteral("2.4G sleep timer")), {}, connected);
         for (int minutes : {1, 3, 5, 10, 15, 30, 0}) {
-            const QString label = minutes == 0 ? QStringLiteral("Никогда") : QStringLiteral("%1 мин").arg(minutes);
+            const QString label = minutes == 0 ? text(QStringLiteral("Никогда"), QStringLiteral("Never"))
+                                                : text(QStringLiteral("%1 мин"), QStringLiteral("%1 min")).arg(minutes);
             add(sleep, (game.value(QStringLiteral("sleepMinutes")).toInt() == minutes ? QStringLiteral("● ") : QStringLiteral("○ ")) + label,
                 QStringLiteral("sleep:%1").arg(minutes), awake);
         }
 
-        Entry *rate = add(&m_root, QStringLiteral("Частота опроса (USB)"), {}, connected);
+        Entry *rate = add(&m_root, text(QStringLiteral("Частота опроса (USB)"), QStringLiteral("Report rate (USB)")), {}, connected);
         const QList<int> rates {125, 250, 500, 1000, 2000, 4000, 8000};
         for (int code = 0; code < rates.size(); ++code) {
             add(rate, (game.value(QStringLiteral("reportRateCode")).toInt() == code ? QStringLiteral("● ") : QStringLiteral("○ "))
-                + QStringLiteral("%1 Гц").arg(rates.at(code)), QStringLiteral("rate:%1").arg(code), awake);
+                + text(QStringLiteral("%1 Гц"), QStringLiteral("%1 Hz")).arg(rates.at(code)), QStringLiteral("rate:%1").arg(code), awake);
         }
 
-        Entry *light = add(&m_root, QStringLiteral("Яркость подсветки"), {}, connected);
+        Entry *light = add(&m_root, text(QStringLiteral("Яркость подсветки"), QStringLiteral("Backlight brightness")), {}, connected);
         for (int level = 0; level <= 5; ++level)
             add(light, QStringLiteral("%1/5").arg(level), QStringLiteral("brightness:%1").arg(level), awake);
 
-        Entry *musicMenu = add(&m_root, QStringLiteral("Музыкальная подсветка (PipeWire)"));
+        Entry *musicMenu = add(&m_root, text(QStringLiteral("Музыкальная подсветка (PipeWire)"), QStringLiteral("Music lighting (PipeWire)")));
         const bool musicOn = music.value(QStringLiteral("enabled")).toBool();
-        add(musicMenu, (musicOn ? QStringLiteral("● ") : QStringLiteral("○ ")) + QStringLiteral("Включена (PipeWire)"),
+        add(musicMenu, (musicOn ? QStringLiteral("● ") : QStringLiteral("○ ")) + text(QStringLiteral("Включена (PipeWire)"), QStringLiteral("On (PipeWire)")),
             QStringLiteral("music_toggle:1"));
-        add(musicMenu, (musicOn ? QStringLiteral("○ ") : QStringLiteral("● ")) + QStringLiteral("Выключена (0% нагрузки)"),
+        add(musicMenu, (musicOn ? QStringLiteral("○ ") : QStringLiteral("● ")) + text(QStringLiteral("Выключена (0% нагрузки)"), QStringLiteral("Off (0% load)")),
             QStringLiteral("music_toggle:0"));
         add(musicMenu, QString(), {}, false, true);
         for (int code : {13, 101, 22, 14, 15, 16, 18, 19, 17, 20, 21, 4}) {
@@ -538,8 +612,8 @@ public:
                 + musicModeLabel(code), QStringLiteral("music_mode:%1").arg(code));
         }
         add(&m_root, QString(), {}, false, true);
-        add(&m_root, QStringLiteral("Открыть софт IO Type 84"), QStringLiteral("open"));
-        add(&m_root, QStringLiteral("Завершить службу"), QStringLiteral("quit"));
+        add(&m_root, text(QStringLiteral("Открыть софт IO Type 84"), QStringLiteral("Open IO Type 84 app")), QStringLiteral("open"));
+        add(&m_root, text(QStringLiteral("Завершить службу"), QStringLiteral("Quit service")), QStringLiteral("quit"));
 
         int next = 1;
         m_root.id = 0;
@@ -556,19 +630,19 @@ public:
     QString musicModeLabel(int code)
     {
         switch (code) {
-        case 13: return QStringLiteral("Танцевать под музыку");
-        case 101: return QStringLiteral("Спектр PipeWire (16 частот)");
-        case 22: return QStringLiteral("Танец двух сердец");
-        case 14: return QStringLiteral("Световая спираль с пылью");
-        case 15: return QStringLiteral("Спящий вулкан");
-        case 16: return QStringLiteral("Пронзающая световая стрела");
-        case 18: return QStringLiteral("Резонанс светового кокона");
-        case 19: return QStringLiteral("Вибрация камертона");
-        case 17: return QStringLiteral("След светлячков");
-        case 20: return QStringLiteral("Забытая криволинейная трасса");
-        case 21: return QStringLiteral("Ритм строчной волны");
-        case 4: return QStringLiteral("Частотные ступени кривизны");
-        default: return QStringLiteral("Режим %1").arg(code);
+        case 13: return text(QStringLiteral("Танцевать под музыку (столбцы с пиками)"), QStringLiteral("Dance to the music (bars with peaks)"));
+        case 101: return text(QStringLiteral("Спектр PipeWire (16 частотных полос)"), QStringLiteral("PipeWire spectrum (16 frequency bands)"));
+        case 22: return text(QStringLiteral("Танец двух сердец"), QStringLiteral("Dance of two hearts"));
+        case 14: return text(QStringLiteral("Световая спираль с пылью"), QStringLiteral("Light spiral with dust"));
+        case 15: return text(QStringLiteral("Спящий вулкан"), QStringLiteral("Sleeping volcano"));
+        case 16: return text(QStringLiteral("Пронзающая световая стрела"), QStringLiteral("Piercing light arrow"));
+        case 18: return text(QStringLiteral("Резонанс светового кокона"), QStringLiteral("Light cocoon resonance"));
+        case 19: return text(QStringLiteral("Вибрация камертона"), QStringLiteral("Tuning fork vibration"));
+        case 17: return text(QStringLiteral("След светлячков"), QStringLiteral("Firefly trail"));
+        case 20: return text(QStringLiteral("Забытая криволинейная трасса"), QStringLiteral("Forgotten curved track"));
+        case 21: return text(QStringLiteral("Ритм строчной волны"), QStringLiteral("Row wave rhythm"));
+        case 4: return text(QStringLiteral("Частотные ступени кривизны"), QStringLiteral("Frequency curvature steps"));
+        default: return text(QStringLiteral("Режим %1"), QStringLiteral("Mode %1")).arg(code);
         }
     }
 
@@ -689,6 +763,8 @@ public:
     TrayNode *m_itemNode = nullptr;
     TrayNode *m_menuNode = nullptr;
     QDBusServiceWatcher *m_watcher = nullptr;
+    QFileSystemWatcher *m_languageWatcher = nullptr;
+    QString m_language = QStringLiteral("ru");
     Entry m_root;
     QHash<int, Entry *> m_lookup;
     uint m_revision = 0;
