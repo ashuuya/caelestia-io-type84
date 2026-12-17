@@ -300,6 +300,7 @@ Item {
             text: I18n.t("settings.device")
         }
 
+        SettingGroup {
         SettingRow {
             label: I18n.t("settings.about.firmware")
             divided: true
@@ -345,11 +346,13 @@ Item {
                 font: Tokens.font.body.small
             }
         }
+        }
 
         SectionHeader {
             text: I18n.t("settings.app")
         }
 
+        SettingGroup {
         SettingRow {
             label: I18n.t("settings.language")
             description: I18n.t("settings.language.desc")
@@ -421,6 +424,7 @@ Item {
                 color: Colours.colours.onSurfaceVariant
                 font: Tokens.font.body.small
             }
+        }
         }
 
         Rectangle {

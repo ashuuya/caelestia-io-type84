@@ -15,7 +15,7 @@ CsConnectedRect {
     property string label: ""
     property string description: ""
     property bool interactive: false
-    // Flat list style: no row container, rows are separated by a thin line.
+    // Divided list row inside SettingGroup: no own card, thin separator below.
     property bool divided: false
     signal clicked()
 
