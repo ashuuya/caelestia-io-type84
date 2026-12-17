@@ -13,7 +13,8 @@ Item {
 
     property string accessibleName: ""
     property bool checked: false
-    property bool shown: checked
+    property bool shown: false
+    property bool animate: false
     readonly property bool hovered: area.containsMouse
     readonly property bool pressed: area.pressed
     signal toggled(bool value)
@@ -34,7 +35,16 @@ Item {
     Accessible.onPressAction: root.toggle()
     Accessible.onToggleAction: root.toggle()
 
-    onCheckedChanged: root.shown = root.checked
+    onCheckedChanged: {
+        if (root.animate)
+            root.shown = root.checked;
+    }
+    Component.onCompleted: {
+        // Every page starts switches off and animates to the loaded value.
+        root.shown = false;
+        root.animate = true;
+        Qt.callLater(() => root.shown = root.checked);
+    }
     onEnabledChanged: if (!root.enabled) root.focus = false
 
     function toggle(): void {
