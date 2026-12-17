@@ -87,8 +87,63 @@ PageScroll {
     property real pendingBottom: 0
     property string requestError: ""
     property bool applied: false
+    property bool edited: false
+
+    function round2(value): real {
+        return Math.round(Number(value) * 100) / 100;
+    }
+
+    function proposal(): var {
+        return {
+            trigger: root.round2(root.pendingTrigger),
+            wholeFast: root.rtEnabled && root.rtWhole,
+            rampage: root.rtEnabled && root.rtRampage,
+            pressRt: root.rtEnabled ? root.round2(root.rtPress) : 0,
+            releaseRt: root.rtEnabled ? root.round2(root.rtRelease) : 0
+        };
+    }
+
+    function baseline(entry): var {
+        if (!entry) {
+            return {
+                trigger: root.round2(root.defaultTrigger),
+                wholeFast: false,
+                rampage: false,
+                pressRt: 0,
+                releaseRt: 0
+            };
+        }
+        const enabled = entry.wholeFast || entry.pressRt > 0 || entry.releaseRt > 0;
+        return {
+            trigger: root.round2(entry.trigger >= 0.05 ? entry.trigger : root.defaultTrigger),
+            wholeFast: enabled && entry.wholeFast,
+            rampage: enabled && entry.rampage,
+            pressRt: enabled ? root.round2(entry.pressRt > 0 ? entry.pressRt : 0.15) : 0,
+            releaseRt: enabled ? root.round2(entry.releaseRt > 0 ? entry.releaseRt : 0.15) : 0
+        };
+    }
+
+    function proposalChangesSelection(): bool {
+        const next = root.proposal();
+        for (let i = 0; i < root.selection.length; ++i) {
+            const slot = root.selection[i];
+            if (slot === 85)
+                continue;
+            const base = root.baseline(root.rtEntries[slot]);
+            if (next.trigger !== base.trigger
+                || next.wholeFast !== base.wholeFast
+                || next.rampage !== base.rampage
+                || next.pressRt !== base.pressRt
+                || next.releaseRt !== base.releaseRt)
+                return true;
+        }
+        return false;
+    }
+
+    readonly property bool dirty: root.edited && root.proposalChangesSelection()
 
     function syncFromSelection(): void {
+        root.edited = false;
         if (!root.first || !root.axis)
             return;
         root.pendingTrigger = root.axis.trigger >= 0.05 ? root.axis.trigger : root.defaultTrigger;
@@ -181,7 +236,10 @@ PageScroll {
     }
 
     Component.onCompleted: root.loadRt()
-    onSelectionChanged: root.syncFromSelection()
+    onSelectionChanged: {
+        root.applied = false;
+        root.syncFromSelection();
+    }
     onAxisChanged: root.syncFromSelection()
 
     SectionHeader {
@@ -206,7 +264,10 @@ PageScroll {
         value: root.pendingTrigger
         valueText: Number(value).toFixed(2)
         enabled: root.live
-        onMoved: value => root.pendingTrigger = value
+        onMoved: value => {
+            root.pendingTrigger = value;
+            root.edited = true;
+        }
     }
 
     SettingRow {
@@ -216,7 +277,10 @@ PageScroll {
         CsSwitch {
             checked: root.rtEnabled
             enabled: root.live
-            onToggled: value => root.rtEnabled = value
+            onToggled: value => {
+                root.rtEnabled = value;
+                root.edited = true;
+            }
         }
     }
 
@@ -227,7 +291,10 @@ PageScroll {
         CsSwitch {
             checked: root.rtWhole
             enabled: root.live && root.rtEnabled
-            onToggled: value => root.rtWhole = value
+            onToggled: value => {
+                root.rtWhole = value;
+                root.edited = true;
+            }
         }
     }
 
@@ -239,7 +306,10 @@ PageScroll {
         value: root.rtPress
         valueText: Number(value).toFixed(2)
         enabled: root.live && root.rtEnabled
-        onMoved: value => root.rtPress = value
+        onMoved: value => {
+            root.rtPress = value;
+            root.edited = true;
+        }
     }
 
     SliderRow {
@@ -250,7 +320,10 @@ PageScroll {
         value: root.rtRelease
         valueText: Number(value).toFixed(2)
         enabled: root.live && root.rtEnabled
-        onMoved: value => root.rtRelease = value
+        onMoved: value => {
+            root.rtRelease = value;
+            root.edited = true;
+        }
     }
 
     SettingRow {
@@ -261,7 +334,10 @@ PageScroll {
         CsSwitch {
             checked: root.rtRampage
             enabled: root.live && root.rtEnabled
-            onToggled: value => root.rtRampage = value
+            onToggled: value => {
+                root.rtRampage = value;
+                root.edited = true;
+            }
         }
     }
 
@@ -273,14 +349,14 @@ PageScroll {
         CsButton {
             text: I18n.t("switches.apply", root.applyCount)
             primary: true
-            enabled: root.live && root.applyCount > 0
+            enabled: root.live && root.applyCount > 0 && root.dirty
             onClicked: root.applyRt()
         }
 
         Text {
             Layout.fillWidth: true
             text: root.requestError !== "" ? root.requestError
-                : root.applied ? I18n.t("switches.applied", root.applyCount)
+                : root.applied && !root.dirty ? I18n.t("switches.applied", root.applyCount)
                 : I18n.t("switches.applyHint")
             color: root.requestError !== "" ? Colours.colours.error : Colours.colours.onSurfaceVariant
             font: Tokens.font.body.small
