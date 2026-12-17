@@ -218,6 +218,21 @@ QStringList stringList(const QVariant &value)
     return out;
 }
 
+QString launcherPath()
+{
+    const QString sibling = QCoreApplication::applicationDirPath() + QStringLiteral("/caelestia-io-type84");
+    if (QFileInfo(sibling).isExecutable())
+        return sibling;
+    return QStandardPaths::findExecutable(QStringLiteral("caelestia-io-type84"));
+}
+
+void launchWindow()
+{
+    const QString launcher = launcherPath();
+    if (!launcher.isEmpty())
+        QProcess::startDetached(launcher, {});
+}
+
 } // namespace
 
 Q_DECLARE_METATYPE(SniIcon)
@@ -710,7 +725,7 @@ public:
                     invoke(QStringLiteral("music.start"), {{QStringLiteral("nodeId"), nodeId}});
             }
         } else if (action == QLatin1String("open")) {
-            QProcess::startDetached(QStringLiteral("caelestia-io-type84"), {});
+            launchWindow();
         } else if (action == QLatin1String("quit")) {
             QCoreApplication::quit();
         }
@@ -843,7 +858,7 @@ bool TrayNode::handleMessage(const QDBusMessage &message, const QDBusConnection 
     if (item && iface == ItemIface) {
         if (message.member() == QLatin1String("Activate")) {
             sendVoid();
-            QProcess::startDetached(QStringLiteral("caelestia-io-type84"), {});
+            launchWindow();
             return true;
         }
         if (message.member() == QLatin1String("ContextMenu")
