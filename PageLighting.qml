@@ -658,6 +658,7 @@ PageScroll {
     SettingRow {
         label: I18n.t("light.music.source")
         description: root.music.enabled ? I18n.t("light.music.running", root.music.app || "") : I18n.t("light.music.desc")
+        first: true
 
         RowLayout {
             spacing: Tokens.spacing.small

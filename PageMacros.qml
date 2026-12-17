@@ -362,8 +362,6 @@ PageScroll {
     SettingRow {
         label: I18n.t("macro.slot", root.selected + 1)
         description: root.steps.length > 0 ? I18n.t("macro.stepCount", root.steps.length) : (root.recording ? I18n.t("macro.recording") : I18n.t("macro.empty"))
-        first: true
-        last: root.steps.length === 0
 
         RowLayout {
             spacing: Tokens.spacing.small
@@ -388,6 +386,7 @@ PageScroll {
     SettingRow {
         label: I18n.t("macro.playbackTitle")
         description: root.message !== "" ? root.message : I18n.t("macro.playback.desc")
+        last: root.steps.length === 0
 
         RowLayout {
             spacing: Tokens.spacing.small

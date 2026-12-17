@@ -420,6 +420,7 @@ PageScroll {
     SettingRow {
         label: I18n.t("adv.dksAction4")
         description: I18n.t("adv.dksAction4.desc")
+        last: true
 
         CsComboBox {
             options: root.actionOptions
@@ -586,6 +587,7 @@ PageScroll {
         label: I18n.t("adv.specialType")
         description: I18n.t("adv.specialType.desc")
         first: true
+        last: root.specialType === 0
 
         CsSegmentedButtons {
             options: root.specialTypeOptions
@@ -599,6 +601,7 @@ PageScroll {
         visible: root.specialType !== 0
         label: I18n.t("adv.specialKey1")
         description: I18n.t("adv.specialKey1.desc")
+        last: root.specialType !== 9 && root.specialType !== 11 && root.specialType !== 12
 
         CsComboBox {
             options: root.specialKeyOptions
@@ -612,6 +615,7 @@ PageScroll {
         visible: [9, 11, 12].indexOf(root.specialType) !== -1
         label: root.specialType === 9 ? I18n.t("adv.specialHoldKey") : I18n.t("adv.specialKey2")
         description: I18n.t("adv.specialKey2.desc")
+        last: root.specialType === 12
 
         CsComboBox {
             options: root.specialKeyOptions
@@ -625,6 +629,7 @@ PageScroll {
         visible: root.specialType === 11
         label: I18n.t("adv.specialSocdMode")
         description: I18n.t("adv.specialSocdMode.desc")
+        last: true
 
         CsComboBox {
             options: root.socdModeOptions
@@ -638,6 +643,7 @@ PageScroll {
         visible: root.specialType === 9
         label: I18n.t("adv.specialHold")
         description: I18n.t("adv.specialHold.desc")
+        last: true
 
         CsComboBox {
             options: root.specialHoldOptions
