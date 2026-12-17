@@ -35,6 +35,7 @@ MouseArea {
     property bool expanded
     property bool openedOnce: false
     property int highlightIndex: 0
+    property bool keyboardNav: false
     property Item focusOwner: null
 
     signal selected(var value)
@@ -55,6 +56,7 @@ MouseArea {
     onExpandedChanged: {
         if (expanded) {
             root.openedOnce = true;
+            root.keyboardNav = false;
             root.attachToOverlay();
             let index = 0;
             for (let i = 0; i < root.options.length; ++i) {
@@ -87,15 +89,19 @@ MouseArea {
         if (!root.expanded)
             return;
         if (event.key === Qt.Key_Down || event.key === Qt.Key_Right) {
+            root.keyboardNav = true;
             root.highlightIndex = Math.min(root.options.length - 1, root.highlightIndex + 1);
             event.accepted = true;
         } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Left) {
+            root.keyboardNav = true;
             root.highlightIndex = Math.max(0, root.highlightIndex - 1);
             event.accepted = true;
         } else if (event.key === Qt.Key_Home) {
+            root.keyboardNav = true;
             root.highlightIndex = 0;
             event.accepted = true;
         } else if (event.key === Qt.Key_End) {
+            root.keyboardNav = true;
             root.highlightIndex = Math.max(0, root.options.length - 1);
             event.accepted = true;
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
@@ -282,7 +288,7 @@ MouseArea {
                     required property int index
                     required property var modelData
                     readonly property bool active: modelData.value === root.activeValue
-                    readonly property bool highlighted: item.index === root.highlightIndex
+                    readonly property bool keyboardHighlighted: root.keyboardNav && item.index === root.highlightIndex
 
                     Layout.fillWidth: true
                     implicitWidth: row.implicitWidth + Tokens.padding.medium * 2
@@ -294,7 +300,7 @@ MouseArea {
                     bottomLeftRadius: index === repeater.count - 1 ? Tokens.rounding.medium : radius
                     bottomRightRadius: index === repeater.count - 1 ? Tokens.rounding.medium : radius
 
-                    color: Qt.alpha(Colours.colours.tertiaryContainer, item.active || item.highlighted ? 1 : 0)
+                    color: Qt.alpha(Colours.colours.tertiaryContainer, item.active ? 1 : 0)
 
                     Behavior on radius {
                         NumberAnimation {
@@ -310,9 +316,13 @@ MouseArea {
                         topRightRadius: item.topRightRadius
                         bottomLeftRadius: item.bottomLeftRadius
                         bottomRightRadius: item.bottomRightRadius
-                        color: item.active || item.highlighted ? Colours.colours.onTertiaryContainer : Colours.colours.onSurface
+                        color: item.active ? Colours.colours.onTertiaryContainer : Colours.colours.onSurface
+                        highlighted: item.keyboardHighlighted
                         enabled: root.expanded
-                        onEntered: root.highlightIndex = item.index
+                        onEntered: {
+                            root.keyboardNav = false;
+                            root.highlightIndex = item.index;
+                        }
                         onClicked: root.chooseIndex(item.index)
                     }
 
@@ -327,14 +337,14 @@ MouseArea {
                             Layout.alignment: Qt.AlignVCenter
                             visible: !!item.modelData.icon
                             text: item.modelData.icon ?? ""
-                            color: item.active || item.highlighted ? Colours.colours.onTertiaryContainer : Colours.colours.onSurfaceVariant
+                            color: item.active ? Colours.colours.onTertiaryContainer : Colours.colours.onSurfaceVariant
                         }
 
                         Text {
                             Layout.alignment: Qt.AlignVCenter
                             Layout.fillWidth: true
                             text: item.modelData.text ?? ""
-                            color: item.active || item.highlighted ? Colours.colours.onTertiaryContainer : Colours.colours.onSurface
+                            color: item.active ? Colours.colours.onTertiaryContainer : Colours.colours.onSurface
                             font: Tokens.font.body.medium
                             elide: Text.ElideRight
                         }

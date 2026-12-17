@@ -23,7 +23,8 @@ MouseArea {
     property real bottomLeftRadius: root.radius
     property real bottomRightRadius: root.radius
     property bool shapeMorph: false
-    property real stateOpacity: containsMouse && enabled ? Design.stateHover : 0
+    property bool highlighted: false
+    property real stateOpacity: (containsMouse || root.highlighted) && enabled ? Design.stateHover : 0
 
     property real pressX: width / 2
     property real pressY: height / 2
