@@ -30,5 +30,6 @@ PageScroll 1.0 PageScroll.qml
 PageSettings 1.0 PageSettings.qml
 PageSwitches 1.0 PageSwitches.qml
 SectionHeader 1.0 SectionHeader.qml
+SettingGroup 1.0 SettingGroup.qml
 SettingRow 1.0 SettingRow.qml
 SliderRow 1.0 SliderRow.qml
