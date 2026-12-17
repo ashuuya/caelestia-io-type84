@@ -369,7 +369,7 @@ FloatingWindow {
     Component {
         id: switchesPage
 
-        PageSwitches {}
+        PageSwitches { selection: AppSettings.selection }
     }
 
     Component {
