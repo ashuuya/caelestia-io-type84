@@ -541,10 +541,16 @@ PageScroll {
 
         Text {
             Layout.fillWidth: true
-            text: root.effectMessage !== "" ? root.effectMessage : I18n.t("light.writeNote")
+            visible: root.effectMessage !== ""
+            text: root.effectMessage
             color: Colours.colours.onSurfaceVariant
             font: Tokens.font.body.small
             wrapMode: Text.WordWrap
+        }
+
+        Item {
+            Layout.fillWidth: true
+            visible: root.effectMessage === ""
         }
 
         CsButton {
