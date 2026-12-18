@@ -525,6 +525,7 @@ PageScroll {
     SettingRow {
         label: I18n.t("light.direction")
         description: I18n.t("light.direction.desc")
+        last: true
 
         CsSwitch {
             checked: root.reverse
@@ -533,10 +534,18 @@ PageScroll {
         }
     }
 
-    SettingRow {
-        label: I18n.t("light.apply")
-        description: root.effectMessage !== "" ? root.effectMessage : I18n.t("light.writeNote")
-        last: true
+    RowLayout {
+        Layout.fillWidth: true
+        Layout.topMargin: Tokens.spacing.small
+        spacing: Tokens.spacing.medium
+
+        Text {
+            Layout.fillWidth: true
+            text: root.effectMessage !== "" ? root.effectMessage : I18n.t("light.writeNote")
+            color: Colours.colours.onSurfaceVariant
+            font: Tokens.font.body.small
+            wrapMode: Text.WordWrap
+        }
 
         CsButton {
             text: I18n.t("light.apply")
@@ -610,13 +619,23 @@ PageScroll {
                 enabled: root.live
                 onClicked: root.presetCaelestia()
             }
+        }
+    }
 
-            CsButton {
-                text: I18n.t("light.saveCustom")
-                primary: true
-                enabled: root.live && !root.loading
-                onClicked: root.saveCustom()
-            }
+    RowLayout {
+        Layout.fillWidth: true
+        Layout.topMargin: Tokens.spacing.small
+        spacing: Tokens.spacing.small
+
+        Item {
+            Layout.fillWidth: true
+        }
+
+        CsButton {
+            text: I18n.t("light.saveCustom")
+            primary: true
+            enabled: root.live && !root.loading
+            onClicked: root.saveCustom()
         }
     }
 
