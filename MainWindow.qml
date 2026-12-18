@@ -37,7 +37,7 @@ FloatingWindow {
 
     signal quitRequested()
 
-    title: "IO"
+    title: "IO Type 84"
     Config.screen: win.screen ? win.screen.name : ""
     Tokens.screen: win.screen ? win.screen.name : ""
     readonly property int naturalHeight: Math.round((win.screen ? win.screen.height : 1440) * Tokens.sizes.nexus.heightMult)

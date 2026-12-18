@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.21)
 
-project(caelestia-io-type84 VERSION 0.22.23 LANGUAGES CXX)
+project(caelestia-io-type84 VERSION 0.22.24 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 include(CTest)
