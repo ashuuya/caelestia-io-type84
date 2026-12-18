@@ -453,38 +453,56 @@ PageScroll {
     SettingRow {
         label: I18n.t("light.palette")
         description: I18n.t("light.palette.desc")
+        stacked: true
 
-        RowLayout {
-            spacing: Tokens.spacing.small
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 2
+            columnSpacing: Tokens.spacing.medium
+            rowSpacing: Tokens.spacing.small
 
-            CsTextField {
-                implicitWidth: Tokens.font.body.medium.pointSize * 8
-                placeholder: I18n.t("light.primary")
-                text: root.primaryHex
-                enabled: root.live
-                onEdited: root.primaryHex = text
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Tokens.spacing.small
+
+                CsTextField {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: Tokens.font.body.medium.pointSize * 10
+                    placeholder: I18n.t("light.primary")
+                    text: root.primaryHex
+                    enabled: root.live
+                    onEdited: root.primaryHex = text
+                }
+
+                Rectangle {
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: Tokens.padding.extraLarge
+                    implicitHeight: implicitWidth
+                    radius: Tokens.rounding.full
+                    color: root.parseHex(root.primaryHex) ? root.primaryHex : Colours.colours.outlineVariant
+                }
             }
 
-            Rectangle {
-                implicitWidth: Tokens.padding.extraLarge
-                implicitHeight: implicitWidth
-                radius: Tokens.rounding.full
-                color: root.parseHex(root.primaryHex) ? root.primaryHex : Colours.colours.outlineVariant
-            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Tokens.spacing.small
 
-            CsTextField {
-                implicitWidth: Tokens.font.body.medium.pointSize * 8
-                placeholder: I18n.t("light.accent")
-                text: root.accentHex
-                enabled: root.live
-                onEdited: root.accentHex = text
-            }
+                CsTextField {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: Tokens.font.body.medium.pointSize * 10
+                    placeholder: I18n.t("light.accent")
+                    text: root.accentHex
+                    enabled: root.live
+                    onEdited: root.accentHex = text
+                }
 
-            Rectangle {
-                implicitWidth: Tokens.padding.extraLarge
-                implicitHeight: implicitWidth
-                radius: Tokens.rounding.full
-                color: root.parseHex(root.accentHex) ? root.accentHex : Colours.colours.outlineVariant
+                Rectangle {
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: Tokens.padding.extraLarge
+                    implicitHeight: implicitWidth
+                    radius: Tokens.rounding.full
+                    color: root.parseHex(root.accentHex) ? root.accentHex : Colours.colours.outlineVariant
+                }
             }
         }
     }
@@ -569,12 +587,15 @@ PageScroll {
         label: I18n.t("light.brush")
         description: I18n.t("light.customHint")
         first: true
+        stacked: true
 
         RowLayout {
+            Layout.fillWidth: true
             spacing: Tokens.spacing.small
 
             CsTextField {
-                implicitWidth: Tokens.font.body.medium.pointSize * 8
+                Layout.fillWidth: true
+                Layout.minimumWidth: Tokens.font.body.medium.pointSize * 10
                 placeholder: I18n.t("light.brush")
                 text: root.brushHex
                 enabled: root.live
@@ -582,6 +603,7 @@ PageScroll {
             }
 
             Rectangle {
+                Layout.alignment: Qt.AlignVCenter
                 implicitWidth: Tokens.padding.extraLarge
                 implicitHeight: implicitWidth
                 radius: Tokens.rounding.full

@@ -17,6 +17,8 @@ CsConnectedRect {
     property bool interactive: false
     // Divided list row inside SettingGroup: no own card, thin separator below.
     property bool divided: false
+    // Two-level row: title/description above, control full-width below.
+    property bool stacked: false
     signal clicked()
 
     color: root.divided ? "transparent" : Colours.layer(Colours.colours.surfaceContainerLow, 1)
@@ -26,7 +28,7 @@ CsConnectedRect {
     bottomRightRadius: root.divided ? 0 : (root.last ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall)
 
     Layout.fillWidth: true
-    implicitHeight: Math.max(text.implicitHeight, slot.implicitHeight) + Tokens.padding.medium * 2
+    implicitHeight: content.implicitHeight + Tokens.padding.medium * 2
 
     Rectangle {
         visible: root.divided && !root.last
@@ -52,18 +54,23 @@ CsConnectedRect {
         onClicked: root.clicked()
     }
 
-    RowLayout {
+    GridLayout {
+        id: content
+
         anchors.fill: parent
         anchors.leftMargin: Tokens.padding.largeIncreased
         anchors.rightMargin: Tokens.padding.largeIncreased
         anchors.topMargin: Tokens.padding.medium
         anchors.bottomMargin: Tokens.padding.medium
-        spacing: Tokens.spacing.medium
+        columns: root.stacked ? 1 : 2
+        columnSpacing: Tokens.spacing.medium
+        rowSpacing: Tokens.spacing.small
 
         ColumnLayout {
             id: text
 
             Layout.fillWidth: true
+            Layout.alignment: Qt.AlignVCenter
             spacing: 0
 
             Text {
@@ -86,12 +93,12 @@ CsConnectedRect {
             }
         }
 
-        Item {
+        ColumnLayout {
             id: slot
 
-            Layout.alignment: Qt.AlignVCenter
-            implicitWidth: childrenRect.width
-            implicitHeight: childrenRect.height
+            Layout.alignment: root.stacked ? Qt.AlignLeft : Qt.AlignVCenter
+            Layout.fillWidth: root.stacked
+            spacing: Tokens.spacing.small
         }
     }
 }

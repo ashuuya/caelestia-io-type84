@@ -344,9 +344,10 @@ PageScroll {
     SettingRow {
         label: I18n.t("keys.assign.keyboard")
         description: root.first ? (root.binding ? root.describe(root.binding) : root.dash) : root.selection.length > 1 ? I18n.t("keys.multiple") : I18n.t("keys.assign.keyboard.desc")
+        stacked: true
 
         ColumnLayout {
-            Layout.preferredWidth: Tokens.font.body.medium.pointSize * 27
+            Layout.fillWidth: true
             spacing: Tokens.spacing.small
 
             RowLayout {
@@ -355,6 +356,7 @@ PageScroll {
 
                 CsComboBox {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: Tokens.font.body.medium.pointSize * 12
                     options: root.hidOptions
                     value: String(root.keyHid)
                     enabled: root.hasSelection && !root.loading && DaemonClient.status.connected === true
@@ -369,23 +371,40 @@ PageScroll {
                 }
             }
 
-            Flow {
+            RowLayout {
                 Layout.fillWidth: true
-                spacing: Tokens.spacing.extraSmall
+                spacing: Tokens.spacing.small
 
-                Repeater {
-                    model: Assign.modifierBits
+                Text {
+                    Layout.alignment: Qt.AlignVCenter
+                    text: I18n.t("keys.modifiers")
+                    color: Colours.colours.onSurfaceVariant
+                    font: Tokens.font.label.small
+                }
 
-                    ModChip {
-                        label: modelData.label
-                        active: (root.modMask & modelData.mask) !== 0
-                        onClicked: root.toggleMod(modelData.mask)
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: Tokens.spacing.extraSmall
+
+                    Repeater {
+                        model: Assign.modifierBits
+
+                        ModChip {
+                            label: modelData.label
+                            active: (root.modMask & modelData.mask) !== 0
+                            onClicked: root.toggleMod(modelData.mask)
+                        }
                     }
                 }
             }
 
             RowLayout {
+                Layout.fillWidth: true
                 spacing: Tokens.spacing.small
+
+                Item {
+                    Layout.fillWidth: true
+                }
 
                 CsButton {
                     text: I18n.t("keys.binding.default")
@@ -407,12 +426,15 @@ PageScroll {
     SettingRow {
         label: I18n.t("keys.assign.media")
         description: I18n.t("keys.assign.media.desc")
+        stacked: true
 
         RowLayout {
+            Layout.fillWidth: true
             spacing: Tokens.spacing.small
 
             CsComboBox {
-                implicitWidth: Tokens.font.body.medium.pointSize * 20
+                Layout.fillWidth: true
+                Layout.minimumWidth: Tokens.font.body.medium.pointSize * 12
                 options: root.consumerOptions
                 placeholder: I18n.t("keys.choose")
                 value: root.mediaValue
@@ -431,12 +453,15 @@ PageScroll {
     SettingRow {
         label: I18n.t("keys.assign.mouse")
         description: I18n.t("keys.assign.mouse.desc")
+        stacked: true
 
         RowLayout {
+            Layout.fillWidth: true
             spacing: Tokens.spacing.small
 
             CsComboBox {
-                implicitWidth: Tokens.font.body.medium.pointSize * 18
+                Layout.fillWidth: true
+                Layout.minimumWidth: Tokens.font.body.medium.pointSize * 12
                 options: root.mouseOptions
                 placeholder: I18n.t("keys.choose")
                 value: root.mouseValue
@@ -458,12 +483,15 @@ PageScroll {
     SettingRow {
         label: I18n.t("keys.assign.func")
         description: I18n.t("keys.assign.func.desc")
+        stacked: true
 
         RowLayout {
+            Layout.fillWidth: true
             spacing: Tokens.spacing.small
 
             CsComboBox {
-                implicitWidth: Tokens.font.body.medium.pointSize * 20
+                Layout.fillWidth: true
+                Layout.minimumWidth: Tokens.font.body.medium.pointSize * 12
                 options: root.funcOptions
                 placeholder: I18n.t("keys.choose")
                 value: root.funcValue
@@ -482,12 +510,15 @@ PageScroll {
     SettingRow {
         label: I18n.t("keys.assign.macro")
         description: root.macroOptions.length > 0 ? I18n.t("keys.assign.macro.desc") : I18n.t("keys.assign.macro.empty")
+        stacked: true
 
         RowLayout {
+            Layout.fillWidth: true
             spacing: Tokens.spacing.small
 
             CsComboBox {
-                implicitWidth: Tokens.font.body.medium.pointSize * 14
+                Layout.fillWidth: true
+                Layout.minimumWidth: Tokens.font.body.medium.pointSize * 12
                 options: root.macroOptions
                 value: root.macroValue
                 enabled: root.hasSelection && root.macroOptions.length > 0 && DaemonClient.status.connected === true

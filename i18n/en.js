@@ -261,6 +261,7 @@ var strings = {
     "keys.protected": "The selected keys are protected from overwriting on this layer.",
     "keys.assign.keyboard": "Keyboard key or combination",
     "keys.assign.keyboard.desc": "Pick a key and tick modifiers for a combined hotkey.",
+    "keys.modifiers": "Modifiers",
     "keys.assign.media": "Media and system",
     "keys.assign.media.desc": "Volume, tracks, calculator, browser, screen brightness.",
     "keys.assign.mouse": "Mouse buttons and wheel",
