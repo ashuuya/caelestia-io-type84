@@ -16,7 +16,8 @@ navigation rail и постоянная дека 84 клавиш. Небольш
 > **Только для Caelestia shell на Hyprland.** Приложение использует QML-модули
 > Caelestia (`Caelestia.Config`, `Caelestia.Components`, `Caelestia.Blobs`) и
 > палитру из состояния Caelestia. В GNOME, KDE и других оболочках оно не
-> поддерживается; без пакета `caelestia-shell` не запустится. Поддержка других
+> поддерживается; без пакетов `caelestia-palette>=1.0.1` и `caelestia-shell>=2.7.0`
+> не запустится. Поддержка других
 > оболочек не планируется: для неё пришлось бы заменить эти модули и палитру
 > своим слоем темы.
 
@@ -30,7 +31,7 @@ navigation rail и постоянная дека 84 клавиш. Небольш
   протоколом (VID `0x0C45`);
 - не замена штатной утилите производителя для других моделей клавиатур.
 
-Версия 0.22.24: шесть разделов — свитчи, продвинутое, клавиши, макросы,
+Версия 0.22.25: шесть разделов — свитчи, продвинутое, клавиши, макросы,
 подсветка, настройки; Rapid Trigger с применением к выбранным клавишам,
 мёртвые зоны, калибровка V2 с живым прогрессом по клавишам, DKS, SOCD,
 Rapid Snap, Tap-hold, Toggle и пары клавиш, пресеты раскладки, 16 слотов
@@ -44,13 +45,15 @@ Rapid Snap, Tap-hold, Toggle и пары клавиш, пресеты раскл
 
 Целевая система — Arch Linux с Caelestia shell.
 
-- `caelestia-shell` — из AUR; подтягивает `quickshell-git` (команда `qs`),
-  `qt6-m3shapes-git` и шрифты Caelestia;
+- `caelestia-palette>=1.0.1` — системный QML-модуль `Caelestia.Palette` из
+  `/usr/lib/qt6/qml/Caelestia/Palette` (из AUR); тянет `caelestia-shell>=2.7.0`,
+  а тот — `quickshell-git` (команда `qs`), `qt6-m3shapes-git` и шрифты Caelestia;
 - `qt6-base` — из official, нужны Qt6 Core и Network;
 - `base-devel`, `cmake`, `git` — для сборки.
 
-Python в рантайме не используется. Палитра лежит в `extern/caelestia-palette`
-обычными файлами: сабмодуль и отдельный пакет палитры не требуются.
+Python в рантайме не используется. Палитра — системный модуль
+`Caelestia.Palette` из пакета `caelestia-palette>=1.0.1`; в репозитории и
+установке приложения её копии и сабмодуля нет.
 
 ## Установка
 
@@ -69,7 +72,7 @@ cmake --install build
 - `~/.local/bin/caelestia-io-type84` — обёртка;
 - `~/.local/bin/caelestia-io-type84d` — демон;
 - `~/.local/bin/caelestia-io-type84ctl` — CLI к демону;
-- `~/.local/share/caelestia-io-type84/` — QML, переводы, палитра;
+- `~/.local/share/caelestia-io-type84/` — QML и переводы;
 - `~/.local/share/applications/caelestia-io-type84.desktop`;
 - `~/.local/share/systemd/user/caelestia-io-type84.service` — unit есть, но
   сам не включается: обёртка проверяет сокет и поднимает демон сама;
@@ -106,14 +109,13 @@ Enter/Space активируют, стрелки работают в деке, �
 | `Cs*.qml`, `CsConnectedRect.qml` | элементы Material 3 на токенах Caelestia, клавиатура и фокус |
 | `AppSettings.qml`, `DaemonClient.qml` | `ui.json` и клиент сокета демона |
 | `js/design.js` | документированные константы shell, геометрия деки и таймеры |
-| `Colours.qml` | обёртка над `CaelestiaPalette` |
+| `Colours.qml` | обёртка над системным `Caelestia.Palette` |
 | `daemon/` | discovery hidraw, протокол, опрос, IPC-сервер, CLI, SNI/DBusMenu трей |
 | `js/keymap.js` | раскладка 84 клавиш, частоты, назначения |
 | `js/assign.js`, `js/hid.js` | сборка назначения клавиши и HID-кодов |
 | `js/profile.js` | конвертер старого формата профилей/бэкапов `io-type84-profile-v1` |
 | `tests/` | host-тесты анализатора/микса музыки и конвертера профилей |
 | `i18n/` | строки интерфейса ru/en и singleton `I18n` |
-| `extern/caelestia-palette` | палитра Caelestia (vendored, v1.0.0) |
 | `bin/caelestia-io-type84.in` | обёртка запуска |
 
 ### Демон и протокол

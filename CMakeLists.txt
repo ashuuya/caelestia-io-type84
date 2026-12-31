@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.21)
 
-project(caelestia-io-type84 VERSION 0.22.24 LANGUAGES CXX)
+project(caelestia-io-type84 VERSION 0.22.25 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 include(CTest)
@@ -39,11 +39,6 @@ configure_file(Version.qml.in ${CMAKE_CURRENT_BINARY_DIR}/Version.qml @ONLY)
 install(FILES ${APP_QML} ${CMAKE_CURRENT_BINARY_DIR}/Version.qml README.md LICENSE qmldir DESTINATION share/caelestia-io-type84)
 install(DIRECTORY js DESTINATION share/caelestia-io-type84)
 install(DIRECTORY i18n DESTINATION share/caelestia-io-type84)
-install(FILES
-    extern/caelestia-palette/qmldir
-    extern/caelestia-palette/CaelestiaPalette.qml
-    extern/caelestia-palette/PaletteMath.qml
-    DESTINATION share/caelestia-io-type84/extern/caelestia-palette)
 
 configure_file(bin/caelestia-io-type84.in ${CMAKE_CURRENT_BINARY_DIR}/caelestia-io-type84 @ONLY)
 install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/caelestia-io-type84 DESTINATION ${CMAKE_INSTALL_BINDIR})
@@ -63,6 +58,7 @@ install(CODE "
     foreach(f CsFadeListView.qml CsScrollField.qml PagePerformance.qml)
         file(REMOVE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/caelestia-io-type84/\${f}\")
     endforeach()
+    file(REMOVE_RECURSE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/caelestia-io-type84/extern\")
 ")
 
 if(BUILD_TESTING)

@@ -7,7 +7,7 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
-import "extern/caelestia-palette"
+import Caelestia.Palette
 
 Singleton {
     id: root
