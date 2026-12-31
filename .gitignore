@@ -14,3 +14,4 @@ settings.json
 *.key
 api.key
 tests/run/lib/
+*.before-*
