@@ -112,7 +112,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: Qt.alpha(root.theme.colours.scrim, Design.scrimOpacity)
+        color: Qt.alpha("black", Design.scrimOpacity)
 
         MouseArea {
             anchors.fill: parent
