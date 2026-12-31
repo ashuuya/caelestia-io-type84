@@ -377,6 +377,7 @@ var strings = {
     "settings.daemon.desc": "One process owns the device and feeds the window.",
     "settings.socket": "Socket",
     "settings.version": "Version",
+    "settings.version.daemon": "daemon %1",
     "settings.config": "Config",
     "settings.device": "Device",
     "settings.aboutText": "A native configurator for the IO Type 84 Magnetic Pro. The daemon and the window are separate: close the window and the keyboard keeps working.",

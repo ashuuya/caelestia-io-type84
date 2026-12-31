@@ -397,7 +397,7 @@ Item {
             divided: true
 
             Text {
-                text: DaemonClient.status.version || page.dash
+                text: !page.live || !DaemonClient.status.version || DaemonClient.status.version === Version.version ? Version.version : `${Version.version} · ${I18n.t("settings.version.daemon", DaemonClient.status.version)}`
                 color: Colours.colours.onSurfaceVariant
                 font: Tokens.font.body.medium
             }

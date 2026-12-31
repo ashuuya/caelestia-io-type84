@@ -33,3 +33,4 @@ SectionHeader 1.0 SectionHeader.qml
 SettingGroup 1.0 SettingGroup.qml
 SettingRow 1.0 SettingRow.qml
 SliderRow 1.0 SliderRow.qml
+singleton Version 1.0 Version.qml

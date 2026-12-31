@@ -377,6 +377,7 @@ var strings = {
     "settings.daemon.desc": "Один процесс владеет устройством и отдаёт данные окну.",
     "settings.socket": "Сокет",
     "settings.version": "Версия",
+    "settings.version.daemon": "демон %1",
     "settings.config": "Конфиг",
     "settings.device": "Устройство",
     "settings.aboutText": "Нативный конфигуратор для IO Type 84 Magnetic Pro. Демон и интерфейс работают отдельно: окно можно закрыть, клавиатура продолжит работать.",
