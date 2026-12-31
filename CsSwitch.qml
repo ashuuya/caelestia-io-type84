@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // MD3 switch aligned with Caelestia's StyledSwitch: track/knob colours,
-// pressed knob width, hover/press overlay, animated check mark, disabled
+// pressed knob width, hover/press overlay, morphing cross/check mark, disabled
 // palette, keyboard toggle and accessible Switch semantics.
 
 import QtQuick
+import QtQuick.Shapes
 import Caelestia.Config
 import "js/design.js" as Design
 
@@ -129,29 +130,107 @@ Item {
                 }
             }
 
-            CsIcon {
-                anchors.centerIn: parent
-                text: "check"
-                color: {
-                    if (!root.enabled)
-                        return root.shown ? Colours.colours.outline : Colours.colours.surfaceContainer;
-                    return root.shown ? Colours.colours.primary : Colours.colours.surfaceContainerHighest;
-                }
-                fontStyle: Tokens.font.icon.small
-                opacity: root.shown ? 1 : 0
-                scale: root.shown ? 1 : 0.5
+            Shape {
+                id: icon
 
-                Behavior on opacity {
-                    NumberAnimation {
-                        duration: Tokens.anim.durations.expressiveFastEffects
-                        easing: Tokens.anim.expressiveFastEffects
+                property point start1: {
+                    if (root.pressed)
+                        return Qt.point(width * 0.2, height / 2);
+                    if (root.shown)
+                        return Qt.point(width * 0.15, height / 2);
+                    return Qt.point(width * 0.15, height * 0.15);
+                }
+                property point end1: {
+                    if (root.pressed) {
+                        if (root.shown)
+                            return Qt.point(width * 0.4, height / 2);
+                        return Qt.point(width * 0.8, height / 2);
+                    }
+                    if (root.shown)
+                        return Qt.point(width * 0.4, height * 0.7);
+                    return Qt.point(width * 0.85, height * 0.85);
+                }
+                property point start2: {
+                    if (root.pressed) {
+                        if (root.shown)
+                            return Qt.point(width * 0.4, height / 2);
+                        return Qt.point(width * 0.2, height / 2);
+                    }
+                    if (root.shown)
+                        return Qt.point(width * 0.4, height * 0.7);
+                    return Qt.point(width * 0.15, height * 0.85);
+                }
+                property point end2: {
+                    if (root.pressed)
+                        return Qt.point(width * 0.8, height / 2);
+                    if (root.shown)
+                        return Qt.point(width * 0.85, height * 0.2);
+                    return Qt.point(width * 0.85, height * 0.15);
+                }
+
+                anchors.centerIn: parent
+                width: height
+                height: parent.height - Tokens.padding.medium
+                readonly property bool roundCap: Tokens.rounding.scale !== 0
+                preferredRendererType: Shape.CurveRenderer
+                asynchronous: true
+
+                ShapePath {
+                    strokeWidth: Tokens.font.body.large.pointSize * 0.15
+                    strokeColor: {
+                        if (!root.enabled)
+                            return root.shown ? Colours.colours.outline : Colours.colours.surfaceContainer;
+                        return root.shown ? Colours.colours.primary : Colours.colours.surfaceContainerHighest;
+                    }
+                    fillColor: "transparent"
+                    capStyle: icon.roundCap ? ShapePath.RoundCap : ShapePath.SquareCap
+
+                    startX: icon.start1.x
+                    startY: icon.start1.y
+
+                    PathLine {
+                        x: icon.end1.x
+                        y: icon.end1.y
+                    }
+                    PathMove {
+                        x: icon.start2.x
+                        y: icon.start2.y
+                    }
+                    PathLine {
+                        x: icon.end2.x
+                        y: icon.end2.y
+                    }
+
+                    Behavior on strokeColor {
+                        ColorAnimation {
+                            duration: Tokens.anim.durations.expressiveFastEffects
+                            easing: Tokens.anim.expressiveFastEffects
+                        }
                     }
                 }
 
-                Behavior on scale {
-                    NumberAnimation {
-                        duration: Tokens.anim.durations.expressiveFastEffects
-                        easing: Tokens.anim.expressiveFastEffects
+                Behavior on start1 {
+                    PropertyAnimation {
+                        duration: Tokens.anim.durations.expressiveFastSpatial
+                        easing: Tokens.anim.expressiveFastSpatial
+                    }
+                }
+                Behavior on end1 {
+                    PropertyAnimation {
+                        duration: Tokens.anim.durations.expressiveFastSpatial
+                        easing: Tokens.anim.expressiveFastSpatial
+                    }
+                }
+                Behavior on start2 {
+                    PropertyAnimation {
+                        duration: Tokens.anim.durations.expressiveFastSpatial
+                        easing: Tokens.anim.expressiveFastSpatial
+                    }
+                }
+                Behavior on end2 {
+                    PropertyAnimation {
+                        duration: Tokens.anim.durations.expressiveFastSpatial
+                        easing: Tokens.anim.expressiveFastSpatial
                     }
                 }
             }
