@@ -237,7 +237,7 @@ MouseArea {
             blur: root.shadow.blur
             spread: root.shadow.spread
             offset: Qt.vector2d(0, root.shadow.offsetY)
-            color: Qt.alpha("black", Design.elevationShadowOpacity)
+            color: Qt.alpha(Colours.light ? Colours.colours.onSurface : Colours.colours.surfaceContainerLowest, Design.elevationShadowOpacity)
         }
 
         transform: Scale {
